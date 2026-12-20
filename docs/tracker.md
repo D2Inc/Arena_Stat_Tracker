@@ -57,3 +57,17 @@ Meta (MTGGoldfish meta share next to how often you faced each deck and your reco
 All stats lists every number the tools collect.
 Once the page exists, the watcher rebuilds it after each game, and the page reloads itself
 every minute, so an open tab stays current.
+
+
+## Sharing for the shuffle study (optional, off by default)
+
+`mtgbot/tracker/share.py`, the app's **Sharing...** button. Settings in
+`<data dir>\tracker\sharing.json`. When on, the watcher sends finished games from
+`shuffle\games.json` after each game (in the background; a failure retries after the next
+game). Each game drops `opponent`, `deck_name`, `deck_id`, `source_log`, `notes` and the streak
+fields; `match_id` becomes an HMAC code with a random key that stays on the PC. Games are batched
+(under 30,000 characters per submission) under a random sharer id. "Turn off and delete" sends a
+`delete` request for that id and forgets it only once the request went through. The inbox
+address is `INBOX` in share.py (no credentials; the inbox only accepts new entries and the study
+screens what arrives). Until it's set, the switch says "not available yet".
+`MTGBOT_SHARE_URL` points it at a JSON endpoint for testing.
