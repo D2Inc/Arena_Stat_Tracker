@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mtgbot-tracker"
+version = "0.5.0"
+description = "Private stat tracker for your own MTG Arena games"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+mtgbot-tracker = "mtgbot.tracker.app:main"
+mtgbot-dashboard = "mtgbot.tracker.dashboard:main"
+mtgbot-history = "mtgbot.tracker.cli:main"
+mtgbot-log = "mtgbot.logreader.cli:main"
+mtgbot-deck = "mtgbot.guesser.cli:main"
+mtgbot-shuffle = "mtgbot.shuffle.cli:main"
+mtgbot-accuracy = "mtgbot.accuracy.cli:main"
+mtgbot-decks = "mtgbot.accuracy.cli:decks_main"
+mtgbot-recap = "mtgbot.recap.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["mtgbot*"]

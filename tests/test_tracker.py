@@ -1,0 +1,225 @@
+from mtgbot.accuracy.collect import AccuracyGame
+from mtgbot.logreader.parser import LogParser
+from mtgbot.shuffle.collect import GameRecord, Hand, ShuffleTracker, merge_records, records_from_tracker
+from mtgbot.tracker import db
+from mtgbot.tracker.cli import main as history_main
+from mtgbot.tracker.history import match_rows, queue_label, render_table, summary
+from tests.test_accuracy import _set_deck_line
+from tests.test_shuffle import DECK, LAND, SPELL, _build_log
+
+
+def _rec(mid, gn=1, result="win", ms=1_000, event="Ladder", deck=None, **kw):
+    r = GameRecord(mid, gn, ms, event, 1, True, result, result, list(deck or DECK), deck_lands=24, **kw)
+    r.hands = [Hand([LAND] * 3 + [SPELL] * 4, 3, 0)]
+    return r
+
+
+def test_shuffle_record_gets_deck_name_opponent_turns():
+    t = ShuffleTracker(None)
+    deck = {LAND: 24, SPELL: 32, 9003: 4}
+    lines = [_set_deck_line("Bears Deluxe", deck) + "\n"] + _build_log()
+    for ev in LogParser().parse_lines(lines):
+        t.feed(ev)
+    r = records_from_tracker(t, None)[0]
+    assert r.deck_name == "Bears Deluxe" and r.deck_id == "D1"
+    assert r.opponent == "Opp" and r.turns == 6
+    # an older copy without these fields picks them up on merge
+    old = GameRecord.from_dict({**r.to_dict(), "deck_name": "", "opponent": "", "turns": 0,
+                                "draws": [], "hands": []})
+    merged = merge_records([old], [])
+    assert merged[0].deck_name == "" and merge_records([r], [old])[0].deck_name == "Bears Deluxe"
+
+
+def test_sync_both_histories_keeps_each_side():
+    conn = db.connect(":memory:")
+    s = db.sync_shuffle(conn, [_rec("m1", rank="Gold 2", opponent="Opp", turns=7),
+                               _rec("m2", result="loss", ms=2_000)])
+    assert (s.new, s.updated) == (2, 0)
+    a = AccuracyGame("m1", 1, 1_000, "Ladder", "Opp", "win", "win", True, turns=7,
+                     my_deck_name="Bears", my_deck_cards={"Forest": 24},
+                     guess={"answer": "Mono-Red Aggro", "settled": True})
+    b = AccuracyGame("m3", 1, 3_000, "Play", "Zed", "loss", "loss", False, turns=5)
+    res = db.sync_accuracy(conn, [a, b])
+    assert (res.new, res.updated) == (1, 1)
+    # syncing the shuffle side again doesn't wipe the guesser's call or the deck name
+    db.sync_shuffle(conn, [_rec("m1", rank="Gold 2")])
+    row = conn.execute("SELECT * FROM games WHERE match_id='m1'").fetchone()
+    assert row["deck_name"] == "Bears" and row["opp_deck"] == "Mono-Red Aggro"
+    assert row["rank"] == "Gold 2" and row["opponent"] == "Opp" and row["turns"] == 7
+    assert row["kept_lands"] == 3 and row["mulligans"] == 0 and row["on_play"] == 1
+    deck = conn.execute("SELECT * FROM decks").fetchone()
+    assert deck["name"] == "Bears" and deck["deck_hash"] == db.deck_hash(DECK)
+    assert db.count_games(conn) == 3
+
+
+def test_deck_versions_get_their_own_hash():
+    other = DECK[:-1] + [LAND]
+    assert db.deck_hash(DECK) == db.deck_hash(list(reversed(DECK)))
+    assert db.deck_hash(DECK) != db.deck_hash(other)
+    conn = db.connect(":memory:")
+    db.sync_shuffle(conn, [_rec("m1", deck_name="Bears"), _rec("m2", ms=5_000, deck=other, deck_name="Bears")])
+    assert conn.execute("SELECT COUNT(*) FROM decks").fetchone()[0] == 2
+
+
+def test_match_rows_bo3_and_table():
+    conn = db.connect(":memory:")
+    recs = [_rec("m1", 1, "win", 10_000, "Traditional_Ladder", deck_name="Bears"),
+            _rec("m1", 2, "loss", 10_000, "Traditional_Ladder", deck_name="Bears"),
+            _rec("m1", 3, "win", 10_000, "Traditional_Ladder", deck_name="Bears"),
+            _rec("m2", 1, "loss", 20_000, "Play", deck_name="Cats")]
+    for r in recs:
+        r.best_of = 3 if r.match_id == "m1" else 1
+        r.match_result = "win" if r.match_id == "m1" else "loss"
+    db.sync_shuffle(conn, recs)
+    rows = match_rows(conn)
+    assert [r["match_id"] for r in rows] == ["m2", "m1"]
+    m1 = rows[1]
+    assert (m1["game_wins"], m1["game_losses"], m1["result"], m1["queue"]) == (2, 1, "win", "Ranked Bo3")
+    assert [r["match_id"] for r in match_rows(conn, deck="bear")] == ["m1"]
+    text = render_table(rows)
+    assert "Ranked Bo3" in text and "2-1" in text and "LOSS" in text
+    assert summary(rows).startswith("2 match(es): 1-1 (50%)")
+    assert queue_label("Play") == "Play" and queue_label("Ladder") == "Ranked"
+
+
+def test_cli_reads_saved_histories(tmp_path, monkeypatch, capsys):
+    from mtgbot.shuffle.collect import save_records
+    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    save_records([_rec("m1", deck_name="Bears")], str(tmp_path / "shuffle" / "games.json"))
+    assert history_main([]) == 0
+    out = capsys.readouterr()
+    assert "Bears" in out.out and "1 match(es): 1-0" in out.out
+    assert (tmp_path / "tracker" / "games.db").exists()
+
+
+# ---------------- phase 2: decks, rank, matchups ----------------
+def _day_ms(day, hour=12):
+    import datetime as dt
+    return int(dt.datetime(2026, 12, day, hour).timestamp() * 1000)
+
+
+def _stats_db():
+    from mtgbot.tracker import stats  # noqa: F401
+    conn = db.connect(":memory:")
+    v2 = DECK[:-1] + [LAND]
+    recs = [_rec("a1", 1, "win", _day_ms(11), deck_name="Bears", rank="Gold 4"),
+            _rec("a2", 1, "loss", _day_ms(11, 13), deck_name="Bears", rank="Gold 3"),
+            _rec("a3", 1, "win", _day_ms(12), deck=v2, deck_name="Bears", rank="Gold 3"),
+            _rec("a4", 1, "win", _day_ms(12, 13), deck=v2, deck_name="Bears", rank="Gold 2"),
+            _rec("b1", 1, "loss", _day_ms(12, 14), deck_name="Cats", event="Play")]
+    recs[1].on_play = False
+    db.sync_shuffle(conn, recs)
+    db.sync_accuracy(conn, [AccuracyGame("a1", 1, _day_ms(11), "Ladder", "", "win", "win", True,
+                                         my_deck_name="Bears", my_deck_cards={"Forest": 24, "Bear": 36},
+                                         guess={"answer": "Mono-Red Aggro", "settled": True}),
+                            AccuracyGame("a3", 1, _day_ms(12), "Ladder", "", "win", "win", True,
+                                         my_deck_name="Bears", my_deck_cards={"Forest": 25, "Bear": 35},
+                                         guess={"answer": "Mono-Red Aggro", "settled": True})])
+    return conn
+
+
+def test_deck_stats_versions_and_play_draw():
+    from mtgbot.tracker.stats import deck_stats, render_decks
+    res = deck_stats(_stats_db())
+    bears = res[0]
+    assert bears["deck"] == "Bears" and (bears["wins"], bears["losses"]) == (3, 1)
+    assert (bears["on_draw"]["losses"], bears["on_play"]["wins"]) == (1, 3)
+    v1, v2 = bears["versions"]
+    assert (v1["wins"], v1["losses"], v2["wins"], v2["losses"]) == (1, 1, 2, 0)
+    assert v2["changes"] == "+1 Forest, -1 Bear"
+    text = render_decks(res)
+    assert "Bears: versions" in text and "+1 Forest, -1 Bear" in text
+
+
+def test_rank_by_day_and_matchups():
+    from mtgbot.tracker.stats import UNCLEAR, matchup_stats, rank_history, rank_value, render_rank
+    conn = _stats_db()
+    h = rank_history(conn)
+    assert [(d["start"], d["end"], d["end_known"]) for d in h["days"]] == [
+        ("Gold 4", "Gold 3", True), ("Gold 3", "Gold 2", False)]
+    assert h["peak"] == "Gold 2" and "Peak: Gold 2" in render_rank(h)
+    assert rank_value("Mythic") > rank_value("Diamond 1") > rank_value("Platinum 4")
+    m = {(d["deck"], d["opponent"]): d for d in matchup_stats(conn)}
+    assert m[("Bears", "Mono-Red Aggro")]["wins"] == 2
+    assert m[("Bears", UNCLEAR)]["matches"] == 2 and m[("Cats", UNCLEAR)]["losses"] == 1
+    assert len(matchup_stats(conn, ranked_only=True)) == 2
+
+
+def test_cli_views(tmp_path, monkeypatch, capsys):
+    from mtgbot.shuffle.collect import save_records
+    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr("mtgbot.tracker.cli._card_names", lambda: None)
+    save_records([_rec("m1", deck_name="Bears", rank="Gold 1")], str(tmp_path / "shuffle" / "games.json"))
+    for view, want in (("decks", "Bears"), ("rank", "Gold 1"), ("matchups", "Unclear")):
+        assert history_main([view]) == 0
+        assert want in capsys.readouterr().out
+
+
+def test_copied_decks_count_with_the_original():
+    from mtgbot.tracker.stats import deck_family, deck_stats
+    assert deck_family("Jeskai Artifacts (3)") == "Jeskai Artifacts"
+    assert deck_family("MYTHIC MIKE HYDRA FLYERS! (2)") == "MYTHIC MIKE HYDRA FLYERS!"
+    assert deck_family("Imported Deck (13)") == "Imported Deck (13)"
+    assert deck_family("Burn") == "Burn"
+    conn = db.connect(":memory:")
+    db.sync_shuffle(conn, [_rec("c1", deck_name="Jeskai"),
+                           _rec("c2", ms=9_000, deck=DECK[:-1] + [LAND], deck_name="Jeskai (3)")])
+    res = deck_stats(conn)
+    assert [d["deck"] for d in res] == ["Jeskai"] and len(res[0]["versions"]) == 2
+
+
+# ---------------- phase 3: dashboard ----------------
+def test_dashboard_page(tmp_path, monkeypatch):
+    from mtgbot.tracker import dashboard
+    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    conn = _stats_db()
+    db.sync_shuffle(conn, [_rec("x1", ms=_day_ms(12, 15), deck_name="<script>alert(1)</script>")])
+    data = dashboard.build_data(conn)
+    assert data["scopes"]["all"]["record"]["matches"] == 6
+    assert data["scopes"]["ranked"]["record"]["matches"] == 5
+    assert data["scopes"]["all"]["top_deck"] == "Bears"
+    page = dashboard.render_html(data)
+    for sid, _ in dashboard.sections():
+        assert f'id="{sid}"' in page
+    assert "<script>alert(1)</script>" not in page and "&lt;script&gt;alert(1)" in page
+    assert "Gold 2" in page and "Mono-Red Aggro" in page
+    out = dashboard.write_dashboard(conn, str(tmp_path / "d.html"))
+    assert "MTGBot" in open(out, encoding="utf-8").read()
+
+
+def test_dashboard_all_stats(tmp_path, monkeypatch):
+    from mtgbot.tracker import dashboard
+    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    page = dashboard.render_html(dashboard.build_data(_stats_db()))
+    assert 'id="allstats"' in page and "Your numbers" in page and "Shuffle checks" in page
+
+
+# ---------------- phase 4: tracker app ----------------
+def test_tracker_app_helpers(tmp_path, monkeypatch):
+    from mtgbot.tracker import app
+    log = tmp_path / "Player.log"
+    log.write_text("Mono path[0] = 'x'\nDETAILED LOGS: DISABLED\n")
+    assert app.detailed_logs_status(str(log)) is False
+    log.write_text("DETAILED LOGS: ENABLED\n")
+    assert app.detailed_logs_status(str(log)) is True
+    assert app.detailed_logs_status(str(tmp_path / "missing.log")) is None
+    monkeypatch.setenv("MTGBOT_ARENA_LOG_DIR", str(tmp_path))
+    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path / "data"))
+    s = app.check_setup()
+    assert s.log_found and s.detailed is True and s.ready and s.games == 0
+    assert app.watcher_command()[-1] == "--watcher"
+
+
+def test_meta_section(tmp_path):
+    import json
+    from mtgbot.tracker import dashboard
+    path = tmp_path / "standard.json"
+    path.write_text(json.dumps({"source": "MTGGoldfish", "format": "standard", "fetched_at": "", "archetypes": [
+        {"name": "Mono-Red Aggro", "meta_share": 0.12, "colors": "R", "key_cards": ["Shock"]},
+        {"name": "Azorius Control", "meta_share": 0.08, "colors": "WU"}]}))
+    m = dashboard.meta_view(_stats_db(), str(path))
+    red, ctl = m["decks"]
+    assert red["rank"] == 1 and red["faced"] == 2 and red["record"]["wins"] == 2
+    assert ctl["faced"] == 0 and m["faced_total"] == 2
+    empty = dashboard.meta_view(_stats_db(), str(tmp_path / "none.json"))
+    assert empty["decks"] == []

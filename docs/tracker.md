@@ -1,0 +1,59 @@
+# Game database and match history (`mtgbot-history`)
+
+Phases 1-2 of the personal stat tracker: one SQLite file that holds every game you played, so
+later tools (deck and rank tracker, dashboard) read from one place.
+
+- File: `<data dir>\tracker\games.db` (`MTGBOT_DATA_DIR`, default `%LOCALAPPDATA%\mtgbot`).
+- Filled from the two histories the other tools already keep: `shuffle\games.json` (hands,
+  draws, play/draw, rank, deck name, opponent) and `accuracy\games.json` (deck guesser's call,
+  closest meta deck). Each history only writes its own columns, so syncing one never wipes the
+  other. The full record from each is kept as JSON in the row too.
+- The watcher (`mtgbot-log watch`, or the MTGBot Tracker app) adds each game as it ends.
+- Free and local: no Claude, no web, no account.
+
+## Use
+
+```
+mtgbot-history                 # last 25 matches (syncs the saved histories first)
+mtgbot-history --update       # read new games from Arena's logs and archived logs first
+mtgbot-history --all --deck "Jeskai" --since 2026-12-01 --ranked
+mtgbot-history --json          # for scripts
+mtgbot-history decks           # record per deck, play/draw split, each deck version and what changed
+mtgbot-history rank            # rank by day (start, end, record) and your peak
+mtgbot-history matchups --deck "Jeskai"   # your decks against each opponent deck
+```
+
+All views count matches (a Bo3 counts once) and use game 1 for play/draw. A deck version is
+game 1's exact main deck, so sideboarding doesn't make new versions; changes between versions
+use card names from the deck history, else Arena's card database. Arena keeps a day's last
+rank only going into a match, so a day's end rank is the next day's starting rank (same
+month only, since ranks reset each season), else the rank before its last match (marked `*`).
+Opponent decks are the deck guesser's settled call; others show as "Unclear".
+Arena copies ("Jeskai Artifacts (3)") count with the original deck, each list as a version;
+Arena's default names ("Imported Deck (13)") stay separate.
+
+## Tables
+
+- `games`: one row per game (match id + game number): date, queue, best of, opponent name,
+  result, match result, play/draw, mulligans, lands in the opening 7 and in the kept hand,
+  turns, rank going in, deck hash and name, closest meta deck, opponent deck (guesser), raw JSON.
+- `decks`: one row per exact main deck (`deck_hash` = sorted card ids), so a changed list is a
+  new deck version under the same name; first and last time played.
+- `matches` (view): games grouped by match, with game wins/losses and game 1 play/draw.
+
+
+## Dashboard (`mtgbot-dashboard`)
+
+```
+mtgbot-dashboard               # build <data dir>\tracker\dashboard.html and open it in your browser
+mtgbot-dashboard --update      # read new games from your Arena logs first
+mtgbot-dashboard --no-open     # just write the page
+```
+
+One self-contained HTML page (no server, no web requests): Overview (record, rank, play vs
+draw, land luck, your decks, rank by day, recent matches, top deck's matchups; filter All time /
+This week / Ranked only), Match history, Decks (versions and every matchup), Rank, Land luck,
+Meta (MTGGoldfish meta share next to how often you faced each deck and your record), Deck guesser (called by their turn 2).
+All stats lists every number the tools collect.
+Once the page exists, the watcher rebuilds it after each game, and the page reloads itself
+every minute, so an open tab stays current.

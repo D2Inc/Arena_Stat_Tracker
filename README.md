@@ -1,0 +1,70 @@
+# MTGBot Tracker
+
+A private stat tracker for your own MTG Arena games, for Windows.
+
+It reads the log file Arena writes on your PC (`Player.log`), keeps every game you play in a
+local database, and shows your stats in a dashboard page: record, rank by day, play vs draw,
+each deck and every version of it, matchups, land luck (flood and screw against a fair
+shuffle), and how often you face each meta deck.
+
+## What it does and doesn't do
+
+- **Reads only Arena's own log file.** It never touches the Arena client, its memory or its
+  network traffic, and it never plays or clicks for you.
+- **Your games stay on your PC.** Everything is saved under `%LOCALAPPDATA%\mtgbot`
+  (or `MTGBOT_DATA_DIR`). There is no account, no upload and no telemetry.
+- **One optional web request:** the "Update meta" button downloads public Standard deck lists
+  from MTGGoldfish so the Meta section can name the decks you faced.
+- No live play advice.
+
+## Requirements
+
+- Windows 10 or 11, 64-bit. No admin rights needed; installs for your user only.
+- MTG Arena with **Detailed Logs** turned on (Arena: Options > Account > Detailed Logs
+  (Plugin Support)). The app tells you if it's off.
+- About 12 MB to download and about 40 MB installed. Python is bundled.
+
+## Install
+
+Download `MTGBotTracker-Setup-<version>.exe` and `SHA256SUMS.txt` from the
+[Releases](../../releases) page. To check the download, run this in PowerShell and compare it
+with the line in `SHA256SUMS.txt`:
+
+```
+Get-FileHash .\MTGBotTracker-Setup-<version>.exe -Algorithm SHA256
+```
+
+The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your
+PC" (More info > Run anyway). Antivirus tools sometimes flag new, unsigned apps built with
+PyInstaller by mistake. The full source and the build are here: the installer is built by the
+[GitHub Actions workflow](.github/workflows/installer.yml) from this repository, nothing is
+added by hand.
+
+## Use
+
+Start **MTGBot Tracker**. It watches Arena's log while it runs (optionally from Windows
+startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Read past games
+(imports what's still in Arena's logs), Update meta, Data folder.
+
+## From source
+
+```
+pip install -e .[dev]
+python -m pytest -q
+mtgbot-tracker              # the app
+mtgbot-dashboard --update   # build the dashboard page from your logs
+mtgbot-history              # match history in the terminal (also: decks, rank, matchups)
+```
+
+Other commands: `mtgbot-log` (log reader), `mtgbot-shuffle` (shuffle and land-luck checks),
+`mtgbot-recap` (daily/weekly recap), `mtgbot-deck` (opponent deck guesser, off unless asked),
+`mtgbot-accuracy` / `mtgbot-decks`. Details in [docs/tracker.md](docs/tracker.md).
+
+## Building the installer
+
+`packaging\build.ps1` builds the app with PyInstaller (bootloader compiled from source, no
+UPX) and the installer with Inno Setup. Pushing a tag like `v0.5.1` builds it on GitHub and
+publishes it as a Release with its SHA-256 checksum.
+
+MTGBot Tracker is unofficial fan software, not made or endorsed by Wizards of the Coast.
+Magic: The Gathering and MTG Arena are trademarks of Wizards of the Coast LLC.

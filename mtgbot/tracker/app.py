@@ -1,0 +1,224 @@
+"""MTGBot Tracker: the app the Windows installer starts.
+
+A small window that checks your setup (Arena log found, Detailed Logs on), keeps the free log
+watcher running in the background while it's open, and opens your stats dashboard. No play
+advice, no deck guesser, no Claude: your games stay on this PC. The only web request is the
+Update meta button, which downloads the public Standard meta from MTGGoldfish.
+
+``mtgbot-tracker`` runs it from a source install; the installer's ``MTGBotTracker.exe`` is the
+same thing. ``--minimized`` starts it in the taskbar (the installer's "start with Windows").
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import sys
+import threading
+from dataclasses import dataclass
+from typing import Optional
+
+from .. import paths
+
+ARENA_HELP = ("In Arena: Options (gear) > Account > tick \"Detailed Logs (Plugin Support)\", "
+              "then restart Arena.")
+
+
+@dataclass
+class Setup:
+    log_path: str
+    log_found: bool
+    detailed: Optional[bool]       # None = no log yet, can't tell
+    games: int
+
+    @property
+    def ready(self) -> bool:
+        return self.log_found and self.detailed is not False
+
+
+def detailed_logs_status(log_path: str, max_lines: int = 5000) -> Optional[bool]:
+    """True/False from Arena's "DETAILED LOGS: ..." line near the top of the log; None if unknown."""
+    from ..logreader.parser import _DETAILED
+    try:
+        with open(log_path, encoding="utf-8", errors="replace") as fh:
+            for i, line in enumerate(fh):
+                if line.startswith(_DETAILED):
+                    return line.split(":", 1)[1].strip().upper().startswith("ENABLED")
+                if i >= max_lines:
+                    break
+    except OSError:
+        return None
+    return None
+
+
+def check_setup() -> Setup:
+    from . import db
+    log = paths.player_log()
+    found = os.path.exists(log)
+    games = 0
+    try:
+        conn = db.connect()
+        db.sync_files(conn)
+        games = db.count_games(conn)
+        conn.close()
+    except Exception:
+        pass
+    return Setup(log, found, detailed_logs_status(log) if found else None, games)
+
+
+def watcher_command() -> list[str]:
+    """This same program in watcher mode (works from source and from the installed .exe)."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable, "--watcher"]
+    return [sys.executable, "-m", "mtgbot.tracker.app", "--watcher"]
+
+
+def start_watcher() -> Optional[subprocess.Popen]:
+    os.makedirs(paths.data_dir(), exist_ok=True)
+    log = open(os.path.join(paths.data_dir(), "watch.log"), "a", encoding="utf-8")
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        return subprocess.Popen(watcher_command(), stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
+    except OSError:
+        return None
+
+
+def build_dashboard(update: bool = False) -> str:
+    """Write the dashboard (reading the logs first if asked) and return its path."""
+    from . import db
+    from .dashboard import write_dashboard
+    if update:
+        from ..recap.cli import _update
+        _update()
+    conn = db.connect()
+    try:
+        db.sync_files(conn)
+        return write_dashboard(conn)
+    finally:
+        conn.close()
+
+
+def update_meta() -> None:
+    """Download the current Standard meta from MTGGoldfish (the only web request the app makes,
+    and only when you press Update meta)."""
+    from ..guesser.cli import main as deck_main
+    deck_main(["update"])
+
+
+def open_file(path: str) -> None:
+    import webbrowser
+    webbrowser.open("file:///" + os.path.abspath(path).replace("\\", "/").lstrip("/"))
+
+
+# ---------------- window ----------------
+BG, CARD, FG, MUTED, BLUE, GREEN, RED = "#0d121b", "#151c28", "#e6ebf2", "#aab4c3", "#4c8dff", "#5fd39a", "#ff8a7a"
+
+
+def run_window(minimized: bool = False) -> int:
+    import tkinter as tk
+    root = tk.Tk()
+    root.title("MTGBot Tracker")
+    root.configure(bg=BG)
+    root.minsize(460, 300)
+    font = ("Segoe UI", 10)
+    tk.Label(root, text="MTGBot Tracker", bg=BG, fg="#ffffff", font=("Segoe UI", 16, "bold")).pack(
+        anchor="w", padx=20, pady=(18, 2))
+    tk.Label(root, text="Private and free. Your stats stay on this PC.", bg=BG, fg=MUTED, font=font).pack(
+        anchor="w", padx=20)
+    box = tk.Frame(root, bg=CARD, padx=16, pady=12)
+    box.pack(fill="x", padx=20, pady=14)
+    lines = {k: tk.Label(box, bg=CARD, fg=FG, font=font, justify="left", anchor="w", wraplength=400)
+             for k in ("log", "detailed", "games", "watcher")}
+    for w in lines.values():
+        w.pack(fill="x", pady=2)
+    buttons = tk.Frame(root, bg=BG)
+    buttons.pack(fill="x", padx=20, pady=(0, 18))
+    status = tk.Label(root, text="", bg=BG, fg=MUTED, font=font, anchor="w")
+    status.pack(fill="x", padx=20, pady=(0, 12))
+    watcher: list[Optional[subprocess.Popen]] = [None]
+
+    def refresh() -> None:
+        s = check_setup()
+        lines["log"].config(text=("Arena log: found" if s.log_found else
+                                  f"Arena log: not found yet. Start Arena once, then reopen this.\n{s.log_path}"),
+                            fg=GREEN if s.log_found else RED)
+        if s.detailed is False:
+            lines["detailed"].config(text="Detailed Logs: OFF. " + ARENA_HELP, fg=RED)
+        else:
+            lines["detailed"].config(text="Detailed Logs: on" if s.detailed else
+                                     "Detailed Logs: can't tell yet. " + ARENA_HELP, fg=GREEN if s.detailed else MUTED)
+        lines["games"].config(text=f"Games tracked: {s.games}")
+        w = watcher[0]
+        running = w is not None and w.poll() is None
+        lines["watcher"].config(text="Watching Arena: yes, new games are saved as they end" if running
+                                else "Watching Arena: no", fg=GREEN if running else RED)
+        root.after(30_000, refresh)
+
+    def in_background(job, done_text: str, then_open: bool) -> None:
+        status.config(text="Working... reading your Arena logs can take a minute.")
+
+        def run():
+            try:
+                path = job()
+                msg = done_text
+            except Exception as exc:
+                path, msg = None, f"Something went wrong: {type(exc).__name__}: {exc}"[:120]
+            root.after(0, lambda: (status.config(text=msg), then_open and path and open_file(path)))
+        threading.Thread(target=run, daemon=True).start()
+
+    def btn(text, cmd, primary=False):
+        b = tk.Button(buttons, text=text, command=cmd, font=font, relief="flat", padx=14, pady=8, cursor="hand2",
+                      bg=BLUE if primary else CARD, fg="#ffffff", activebackground="#3a72d6",
+                      activeforeground="#ffffff")
+        b.pack(side="left", padx=(0, 8))
+        return b
+
+    btn("Open my stats", lambda: in_background(build_dashboard, "Dashboard opened in your browser.", True), True)
+    btn("Read past games", lambda: in_background(lambda: build_dashboard(update=True),
+                                                 "Past games read. Dashboard updated.", True))
+    btn("Update meta", lambda: in_background(lambda: (update_meta(), build_dashboard())[1],
+                                             "Meta updated from MTGGoldfish. Dashboard updated.", True))
+    btn("Data folder", lambda: open_file(paths.data_dir()))
+
+    def on_close() -> None:
+        w = watcher[0]
+        if w is not None and w.poll() is None:
+            w.terminate()
+        root.destroy()
+
+    root.protocol("WM_DELETE_WINDOW", on_close)
+    watcher[0] = start_watcher()
+    try:
+        build_dashboard()        # so the watcher keeps it current after each game
+    except Exception:
+        pass
+    refresh()
+    if minimized:
+        root.iconify()
+    root.mainloop()
+    return 0
+
+
+def _ensure_streams() -> None:
+    """The installed .exe has no console, so print() would fail: send output to tracker.log."""
+    if sys.stdout is not None and sys.stderr is not None:
+        return
+    os.makedirs(paths.data_dir(), exist_ok=True)
+    fh = open(os.path.join(paths.data_dir(), "tracker.log"), "a", encoding="utf-8", buffering=1)
+    if sys.stdout is None:
+        sys.stdout = fh
+    if sys.stderr is None:
+        sys.stderr = fh
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    _ensure_streams()
+    if "--watcher" in argv:
+        from ..logreader.cli import main as log_main
+        return log_main(["--offline", "watch", "--quiet"]) or 0
+    return run_window(minimized="--minimized" in argv)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

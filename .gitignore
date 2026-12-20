@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+build/
+dist/
+# Real Arena logs contain account ids and opponent names: keep them out of git.
+*.log
+*.db
+local/
+packaging/dist/
+packaging/build/
+packaging/Output/
+*.spec

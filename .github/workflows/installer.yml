@@ -1,0 +1,65 @@
+name: Windows installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Tests
+        run: |
+          python -m pip install .[dev]
+          python -m pytest -q
+      - name: Build
+        shell: pwsh
+        run: packaging\build.ps1
+      - name: Smoke test (the setup check runs and the exe exists)
+        shell: pwsh
+        run: |
+          python -c "from mtgbot.tracker.app import check_setup; print(check_setup())"
+          if (-not (Test-Path packaging\dist\MTGBotTracker\MTGBotTracker.exe)) { throw "exe missing" }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MTGBotTracker-Setup
+          path: |
+            packaging/Output/*.exe
+            packaging/Output/SHA256SUMS.txt
+
+  release:
+    # A tag like v0.5.1 publishes the installer and its checksum as a GitHub Release.
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MTGBotTracker-Setup
+          path: out
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" \
+            --title "MTGBot Tracker $GITHUB_REF_NAME" \
+            --notes "Windows installer for MTGBot Tracker. Check the download against SHA256SUMS.txt."
