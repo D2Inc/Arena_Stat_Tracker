@@ -223,3 +223,60 @@ def test_meta_section(tmp_path):
     assert ctl["faced"] == 0 and m["faced_total"] == 2
     empty = dashboard.meta_view(_stats_db(), str(tmp_path / "none.json"))
     assert empty["decks"] == []
+
+
+# ---------------- opt-in sharing ----------------
+
+def _share_rec(mid, gn=1, result="win"):
+    return {"match_id": mid, "game_number": gn, "started_ms": 1, "event_id": "Ladder", "best_of": 1,
+            "on_play": True, "result": result, "match_result": result, "deck": [1, 2, 3],
+            "opponent": "SomeStreamer", "deck_name": "My Secret Deck", "deck_id": "abc",
+            "source_log": r"C:\Users\me\Player.log", "notes": ["x"], "rank": "Gold 2"}
+
+
+def test_share_off_by_default_and_anonymized(tmp_path):
+    from mtgbot.tracker import share
+    path = str(tmp_path / "sharing.json")
+    sent = []
+    post = lambda kind, sharer, data: sent.append((kind, sharer, data))  # noqa: E731
+    recs = [_share_rec("m1"), _share_rec("m2"), _share_rec("m3", result="unfinished")]
+    assert share.send_pending(recs, path, post=post) == 0 and not sent       # off by default
+    s = share.turn_on(path)
+    assert share.send_pending(recs, path, post=post) == 2
+    kind, sharer, data = sent[0]
+    assert kind == "games" and sharer == s["sharer"]
+    for bad in ("SomeStreamer", "My Secret Deck", "abc", "Player.log", "m1", s["key"]):
+        assert bad not in data
+    games = __import__("json").loads(data)["games"]
+    assert {g["match_id"] for g in games} == {share.match_code("m1", s["key"]), share.match_code("m2", s["key"])}
+    assert games[0]["rank"] == "Gold 2" and games[0]["deck"] == [1, 2, 3]
+    # nothing is sent twice
+    assert share.send_pending(recs, path, post=post) == 0 and len(sent) == 1
+    share.turn_off(path)
+    assert share.send_pending(recs + [_share_rec("m4")], path, post=post) == 0
+
+
+def test_share_batches_and_delete(tmp_path):
+    from mtgbot.tracker import share
+    path = str(tmp_path / "sharing.json")
+    big = [dict(_share_rec(f"m{i}"), deck=list(range(400))) for i in range(30)]
+    payloads = []
+    share.turn_on(str(tmp_path / "probe.json"))
+    share.send_pending(big, str(tmp_path / "probe.json"), post=lambda k, s, d: payloads.append(d))
+    assert len(payloads) > 1 and all(len(d) < share.MAX_CHARS for d in payloads)
+    sent = []
+    post = lambda kind, sharer, data: sent.append((kind, sharer))  # noqa: E731
+    s = share.turn_on(path)
+    assert share.send_pending(big, path, post=post) == 30 and len(sent) > 1
+    sharer = s["sharer"]
+
+    def fail(*a):
+        raise OSError("offline")
+    try:
+        share.delete_and_turn_off(path, post=fail)
+    except OSError:
+        pass
+    assert share.load(path)["sharer"] == sharer and not share.load(path)["enabled"]   # can retry
+    share.delete_and_turn_off(path, post=post)
+    assert sent[-1] == ("delete", sharer) and "sharer" not in share.load(path)
+    assert share.turn_on(path)["sharer"] != sharer          # a new id next time

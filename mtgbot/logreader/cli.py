@@ -155,6 +155,19 @@ def cmd_watch(args) -> int:
                 conn.close()
         except Exception as exc:       # the game database must never stop tracking
             note(f"Game database not updated (tracking continues): {type(exc).__name__}: {str(exc)[:80]}")
+        share_games()
+
+    def share_games() -> None:
+        """Opt-in sharing for the shuffle study (off unless turned on in the tracker app)."""
+        def run():
+            try:
+                from ..tracker import share
+                n = share.share_from_history()
+                if n:
+                    note(f"Shared {n} game(s) with the shuffle study")
+            except Exception as exc:   # sharing must never stop tracking
+                note(f"Sharing failed, will retry after the next game: {type(exc).__name__}: {str(exc)[:60]}")
+        threading.Thread(target=run, daemon=True).start()
 
     def save_previous_log() -> None:
         """Save games from Arena's previous session, in case the watcher wasn't running then."""

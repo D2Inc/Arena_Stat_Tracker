@@ -2,8 +2,9 @@
 
 A small window that checks your setup (Arena log found, Detailed Logs on), keeps the free log
 watcher running in the background while it's open, and opens your stats dashboard. No play
-advice, no deck guesser, no Claude: your games stay on this PC. The only web request is the
-Update meta button, which downloads the public Standard meta from MTGGoldfish.
+advice, no deck guesser, no Claude: your games stay on this PC unless you turn on sharing for
+the shuffle study (off by default; see share.py). The other web request is the Update meta
+button, which downloads the public Standard meta from MTGGoldfish.
 
 ``mtgbot-tracker`` runs it from a source install; the installer's ``MTGBotTracker.exe`` is the
 same thing. ``--minimized`` starts it in the taskbar (the installer's "start with Windows").
@@ -19,6 +20,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .. import paths
+from . import share
 
 ARENA_HELP = ("In Arena: Options (gear) > Account > tick \"Detailed Logs (Plugin Support)\", "
               "then restart Arena.")
@@ -128,7 +130,7 @@ def run_window(minimized: bool = False) -> int:
     box = tk.Frame(root, bg=CARD, padx=16, pady=12)
     box.pack(fill="x", padx=20, pady=14)
     lines = {k: tk.Label(box, bg=CARD, fg=FG, font=font, justify="left", anchor="w", wraplength=400)
-             for k in ("log", "detailed", "games", "watcher")}
+             for k in ("log", "detailed", "games", "watcher", "share")}
     for w in lines.values():
         w.pack(fill="x", pady=2)
     buttons = tk.Frame(root, bg=BG)
@@ -152,6 +154,7 @@ def run_window(minimized: bool = False) -> int:
         running = w is not None and w.poll() is None
         lines["watcher"].config(text="Watching Arena: yes, new games are saved as they end" if running
                                 else "Watching Arena: no", fg=GREEN if running else RED)
+        lines["share"].config(text=share.status_text(), fg=MUTED)
         root.after(30_000, refresh)
 
     def in_background(job, done_text: str, then_open: bool) -> None:
@@ -179,6 +182,7 @@ def run_window(minimized: bool = False) -> int:
     btn("Update meta", lambda: in_background(lambda: (update_meta(), build_dashboard())[1],
                                              "Meta updated from MTGGoldfish. Dashboard updated.", True))
     btn("Data folder", lambda: open_file(paths.data_dir()))
+    btn("Sharing...", lambda: sharing_dialog(root, font, status, refresh))
 
     def on_close() -> None:
         w = watcher[0]
@@ -197,6 +201,92 @@ def run_window(minimized: bool = False) -> int:
         root.iconify()
     root.mainloop()
     return 0
+
+
+def sharing_dialog(root, font, status, refresh) -> None:
+    """Consent screen for the optional shuffle-study sharing."""
+    import tkinter as tk
+    from tkinter import messagebox
+    win = tk.Toplevel(root)
+    win.title("Share games for the shuffle study")
+    win.configure(bg=BG)
+    win.transient(root)
+    s = share.load()
+    on = bool(s.get("enabled"))
+    text = share.CONSENT_TEXT
+    if not share.available():
+        text += "\n\nSharing isn't available in this version yet."
+    elif on:
+        text = (f"Sharing is ON. {len(s.get('sent', []))} games sent so far.\n\n" + text)
+    tk.Label(win, text=text, bg=BG, fg=FG, font=font, justify="left", anchor="w", wraplength=440).pack(
+        fill="x", padx=20, pady=(18, 12))
+    row = tk.Frame(win, bg=BG)
+    row.pack(fill="x", padx=20, pady=(0, 18))
+
+    def b(label, cmd, primary=False):
+        tk.Button(row, text=label, command=cmd, font=font, relief="flat", padx=12, pady=7, cursor="hand2",
+                  bg=BLUE if primary else CARD, fg="#ffffff", activebackground="#3a72d6",
+                  activeforeground="#ffffff").pack(side="left", padx=(0, 8))
+
+    def show_me():
+        from ..shuffle.collect import load_records, records_path
+        import json
+        sample = share.preview([r.to_dict() for r in load_records(records_path())])[-3:]
+        out = os.path.join(paths.data_dir(), "tracker", "sharing-preview.json")
+        os.makedirs(os.path.dirname(out), exist_ok=True)
+        with open(out, "w", encoding="utf-8") as fh:
+            json.dump(sample, fh, indent=1)
+        open_file(out)
+
+    def done(msg):
+        status.config(text=msg)
+        refresh_line()
+        win.destroy()
+
+    def refresh_line():
+        try:
+            refresh()
+        except Exception:
+            pass
+
+    def turn_on():
+        share.turn_on()
+        done("Sharing is on. Your games will be sent after each game.")
+        threading.Thread(target=lambda: _quiet(share.share_from_history), daemon=True).start()
+
+    def turn_off():
+        share.turn_off()
+        done("Sharing is off. Nothing more will be sent.")
+
+    def delete():
+        if not messagebox.askyesno("Turn off and delete",
+                                   "Stop sharing and ask the study to delete every game you sent?", parent=win):
+            return
+        try:
+            share.delete_and_turn_off()
+            done("Sharing is off and a deletion request was sent.")
+        except Exception as exc:
+            done(f"Sharing is off, but the deletion request failed ({type(exc).__name__}). Try again later.")
+
+    b("Show me an example", show_me)
+    if share.available() and not on:
+        b("Share my games", turn_on, True)
+        if s.get("sent"):
+            b("Delete what I sent", delete)
+        b("Not now", win.destroy)
+    elif on:
+        b("Turn off", turn_off)
+        b("Turn off and delete", delete)
+        b("Close", win.destroy)
+    else:
+        b("Close", win.destroy)
+
+
+def _quiet(job) -> None:
+    try:
+        job()
+    except Exception:
+        pass
 
 
 def _ensure_streams() -> None:

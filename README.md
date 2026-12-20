@@ -11,8 +11,14 @@ shuffle), and how often you face each meta deck.
 
 - **Reads only Arena's own log file.** It never touches the Arena client, its memory or its
   network traffic, and it never plays or clicks for you.
-- **Your games stay on your PC.** Everything is saved under `%LOCALAPPDATA%\mtgbot`
-  (or `MTGBOT_DATA_DIR`). There is no account, no upload and no telemetry.
+- **Your games stay on your PC** unless you turn on sharing (below). Everything is saved
+  under `%LOCALAPPDATA%\mtgbot` (or `MTGBOT_DATA_DIR`). There is no account and no telemetry.
+- **Optional sharing for the shuffle study, off by default.** The Sharing... button explains
+  what would be sent and shows an example before you decide. If you turn it on, each finished
+  game is sent without your Arena name, account id, opponent names, deck names or Arena's match
+  ids: just the cards, hands, draws, result, queue, rank, turns and start time, grouped under a
+  random id made for your install. Turn it off at any time, or "Turn off and delete" to ask for
+  everything you sent to be deleted. Code: [mtgbot/tracker/share.py](mtgbot/tracker/share.py).
 - **One optional web request:** the "Update meta" button downloads public Standard deck lists
   from MTGGoldfish so the Meta section can name the decks you faced.
 - No live play advice.
@@ -44,7 +50,7 @@ added by hand.
 
 Start **MTGBot Tracker**. It watches Arena's log while it runs (optionally from Windows
 startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Read past games
-(imports what's still in Arena's logs), Update meta, Data folder.
+(imports what's still in Arena's logs), Update meta, Data folder, Sharing...
 
 ## From source
 
