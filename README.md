@@ -26,7 +26,8 @@ shuffle), and how often you face each meta deck.
   about you).
 - No live play advice. The optional **Deck guess** switch (off by default) opens a small
   always-on-top window that shows the opponent's likely deck during a game, worked out on your
-  PC from the cards they've shown and the public Standard meta (click Update meta once first).
+  PC from the cards they've shown and the public Standard meta (click Update meta once first). The
+  Microsoft Store version doesn't have it.
 
 ## Requirements
 
@@ -61,6 +62,7 @@ under the old name, so older versions can update themselves.
 Start **Arena Stat Tracker**. It watches Arena's log while it runs (optionally from Windows
 startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Read past games
 (imports what's still in Arena's logs), Update meta, Data folder, Sharing..., Deck guess
+(not in the Microsoft Store version)
 
 ## Updates
 

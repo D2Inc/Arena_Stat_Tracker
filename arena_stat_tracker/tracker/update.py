@@ -31,6 +31,7 @@ RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 # Releases before the rename (0.6.4 and older) look for MTGBotTracker-Setup-*.exe, so the release
 # also carries a copy under that name; accept either here.
 INSTALLER = re.compile(r"^(ArenaStatTracker|MTGBotTracker)-Setup-[\w.\-]+\.exe$")
+STORE_MARKER = "STORE_PACKAGE"      # a file only the Microsoft Store package has
 INSTALLER_ARGS = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]
 
 
@@ -108,7 +109,12 @@ def download(rel: Release, folder: Optional[str] = None, get: Callable[[str], by
 
 def store_package() -> bool:
     """True when running as the Microsoft Store (MSIX) app. The Store updates it, so the app
-    never checks GitHub or runs an installer then."""
+    never checks GitHub or runs an installer then. The live deck guess is left out of it too
+    (see guesswin.available). build_msix.ps1 puts STORE_MARKER beside the exe; asking Windows is
+    the fallback."""
+    if getattr(sys, "frozen", False) and os.path.exists(
+            os.path.join(os.path.dirname(sys.executable), STORE_MARKER)):
+        return True
     if sys.platform != "win32":
         return False
     try:

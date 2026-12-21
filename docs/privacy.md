@@ -13,8 +13,8 @@ sharing (below).
 
 | When | Where | What is sent |
 |---|---|---|
-| Once a day, to check for updates | GitHub (`api.github.com`, `github.com`) | A normal web request for the latest release. No data about you or your games. |
-| When you press **Update meta**, or when the deck guess is on and its saved meta is over 3 days old | MTGGoldfish (`www.mtggoldfish.com`) | A normal request for the public Standard metagame page. No data about you or your games. |
+| Once a day, to check for updates (not in the Microsoft Store version, which the Store updates) | GitHub (`api.github.com`, `github.com`) | A normal web request for the latest release. No data about you or your games. |
+| When you press **Update meta**, or (not in the Microsoft Store version) when the deck guess is on and its saved meta is over 3 days old | MTGGoldfish (`www.mtggoldfish.com`) | A normal request for the public Standard metagame page. No data about you or your games. |
 | Only if you turn on sharing | The shuffle study's Google Form (`docs.google.com`) | Your shared games, as described below. |
 
 Like any website, GitHub, MTGGoldfish and Google can see your IP address when the app

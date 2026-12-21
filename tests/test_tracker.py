@@ -417,6 +417,25 @@ def test_store_package_off_outside_windows_store():
     assert update.store_package() is False
 
 
+def test_store_version_has_no_live_deck_guess(tmp_path, monkeypatch):
+    import sys
+    from arena_stat_tracker.logreader import cli
+    from arena_stat_tracker.tracker import app, guesswin, update
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
+    guesswin.set_guess_enabled(True)              # left on by the regular installer
+    calls = []
+    monkeypatch.setattr(cli, "main", lambda args: calls.append(args))
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(tmp_path / "ArenaStatTracker.exe"))
+    assert guesswin.available() and guesswin.guess_enabled()
+    app.main(["--watcher", "--guess"])
+    (tmp_path / update.STORE_MARKER).write_text("x")
+    assert update.store_package() and not update.can_self_update()
+    assert not guesswin.available() and not guesswin.guess_enabled()
+    app.main(["--watcher", "--guess"])
+    assert "--guess" in calls[0] and "--guess" not in calls[1]
+
+
 def test_data_dir_keeps_the_old_folder(tmp_path, monkeypatch):
     from arena_stat_tracker import paths
     for k in ("MTGBOT_DATA_DIR", "ARENA_STATS_DATA_DIR"):  # keep-name
