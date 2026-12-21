@@ -339,3 +339,14 @@ def test_deck_guess_switch_and_lines(tmp_path, monkeypatch):
     assert head == "From 2 cards they've shown"
     assert rows == [("Azorius Control", "62%"), ("Mono-Red", "20%"), ("Off-meta deck", "18%")]
     assert "Update meta" in guesswin.lines_for(dict(snap, opponent_guess={"no_meta": True}))[0]
+
+
+def test_refresh_after_match_never_raises(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    from mtgbot.tracker import refresh
+    res = refresh.refresh(str(tmp_path / "missing.log"))
+    assert {"accuracy", "recap", "database"} <= set(res)
+    assert res["database"] == "ok" and res["games"] == "0"
+    saved = json.load(open(tmp_path / "tracker" / "last_refresh.json"))
+    assert saved["database"] == "ok" and saved["ms"] > 0
