@@ -1,9 +1,9 @@
-from mtgbot.accuracy.collect import AccuracyGame
-from mtgbot.logreader.parser import LogParser
-from mtgbot.shuffle.collect import GameRecord, Hand, ShuffleTracker, merge_records, records_from_tracker
-from mtgbot.tracker import db
-from mtgbot.tracker.cli import main as history_main
-from mtgbot.tracker.history import match_rows, queue_label, render_table, summary
+from arena_stat_tracker.accuracy.collect import AccuracyGame
+from arena_stat_tracker.logreader.parser import LogParser
+from arena_stat_tracker.shuffle.collect import GameRecord, Hand, ShuffleTracker, merge_records, records_from_tracker
+from arena_stat_tracker.tracker import db
+from arena_stat_tracker.tracker.cli import main as history_main
+from arena_stat_tracker.tracker.history import match_rows, queue_label, render_table, summary
 from tests.test_accuracy import _set_deck_line
 from tests.test_shuffle import DECK, LAND, SPELL, _build_log
 
@@ -83,8 +83,8 @@ def test_match_rows_bo3_and_table():
 
 
 def test_cli_reads_saved_histories(tmp_path, monkeypatch, capsys):
-    from mtgbot.shuffle.collect import save_records
-    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    from arena_stat_tracker.shuffle.collect import save_records
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
     save_records([_rec("m1", deck_name="Bears")], str(tmp_path / "shuffle" / "games.json"))
     assert history_main([]) == 0
     out = capsys.readouterr()
@@ -99,7 +99,7 @@ def _day_ms(day, hour=12):
 
 
 def _stats_db():
-    from mtgbot.tracker import stats  # noqa: F401
+    from arena_stat_tracker.tracker import stats  # noqa: F401
     conn = db.connect(":memory:")
     v2 = DECK[:-1] + [LAND]
     recs = [_rec("a1", 1, "win", _day_ms(11), deck_name="Bears", rank="Gold 4"),
@@ -119,7 +119,7 @@ def _stats_db():
 
 
 def test_deck_stats_versions_and_play_draw():
-    from mtgbot.tracker.stats import deck_stats, render_decks
+    from arena_stat_tracker.tracker.stats import deck_stats, render_decks
     res = deck_stats(_stats_db())
     bears = res[0]
     assert bears["deck"] == "Bears" and (bears["wins"], bears["losses"]) == (3, 1)
@@ -132,7 +132,7 @@ def test_deck_stats_versions_and_play_draw():
 
 
 def test_rank_by_day_and_matchups():
-    from mtgbot.tracker.stats import UNCLEAR, matchup_stats, rank_history, rank_value, render_rank
+    from arena_stat_tracker.tracker.stats import UNCLEAR, matchup_stats, rank_history, rank_value, render_rank
     conn = _stats_db()
     h = rank_history(conn)
     assert [(d["start"], d["end"], d["end_known"]) for d in h["days"]] == [
@@ -146,9 +146,9 @@ def test_rank_by_day_and_matchups():
 
 
 def test_cli_views(tmp_path, monkeypatch, capsys):
-    from mtgbot.shuffle.collect import save_records
-    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
-    monkeypatch.setattr("mtgbot.tracker.cli._card_names", lambda: None)
+    from arena_stat_tracker.shuffle.collect import save_records
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
+    monkeypatch.setattr("arena_stat_tracker.tracker.cli._card_names", lambda: None)
     save_records([_rec("m1", deck_name="Bears", rank="Gold 1")], str(tmp_path / "shuffle" / "games.json"))
     for view, want in (("decks", "Bears"), ("rank", "Gold 1"), ("matchups", "Unclear")):
         assert history_main([view]) == 0
@@ -156,7 +156,7 @@ def test_cli_views(tmp_path, monkeypatch, capsys):
 
 
 def test_copied_decks_count_with_the_original():
-    from mtgbot.tracker.stats import deck_family, deck_stats
+    from arena_stat_tracker.tracker.stats import deck_family, deck_stats
     assert deck_family("Jeskai Artifacts (3)") == "Jeskai Artifacts"
     assert deck_family("MYTHIC MIKE HYDRA FLYERS! (2)") == "MYTHIC MIKE HYDRA FLYERS!"
     assert deck_family("Imported Deck (13)") == "Imported Deck (13)"
@@ -170,8 +170,8 @@ def test_copied_decks_count_with_the_original():
 
 # ---------------- phase 3: dashboard ----------------
 def test_dashboard_page(tmp_path, monkeypatch):
-    from mtgbot.tracker import dashboard
-    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    from arena_stat_tracker.tracker import dashboard
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
     conn = _stats_db()
     db.sync_shuffle(conn, [_rec("x1", ms=_day_ms(12, 15), deck_name="<script>alert(1)</script>")])
     data = dashboard.build_data(conn)
@@ -188,14 +188,14 @@ def test_dashboard_page(tmp_path, monkeypatch):
 
 
 def test_dashboard_all_stats(tmp_path, monkeypatch):
-    from mtgbot.tracker import dashboard
-    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    from arena_stat_tracker.tracker import dashboard
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
     page = dashboard.render_html(dashboard.build_data(_stats_db()))
     assert 'id="allstats"' in page and "Your numbers" in page and "Shuffle checks" in page
 
 
 def test_shuffle_check_rows_mulligan_has_no_fair_number():
-    from mtgbot.tracker import dashboard
+    from arena_stat_tracker.tracker import dashboard
     row = dashboard._check_row({"key": "mulligans", "title": "Mulligan rate", "n": 40,
                                 "observed": 10, "expected": 0.0, "p": 1.0, "verdict": "x"})
     assert row[2] == "10 (25%)" and row[3] == "depends on your keeps" and "0.0" not in row
@@ -206,15 +206,15 @@ def test_shuffle_check_rows_mulligan_has_no_fair_number():
 
 # ---------------- phase 4: tracker app ----------------
 def test_tracker_app_helpers(tmp_path, monkeypatch):
-    from mtgbot.tracker import app
+    from arena_stat_tracker.tracker import app
     log = tmp_path / "Player.log"
     log.write_text("Mono path[0] = 'x'\nDETAILED LOGS: DISABLED\n")
     assert app.detailed_logs_status(str(log)) is False
     log.write_text("DETAILED LOGS: ENABLED\n")
     assert app.detailed_logs_status(str(log)) is True
     assert app.detailed_logs_status(str(tmp_path / "missing.log")) is None
-    monkeypatch.setenv("MTGBOT_ARENA_LOG_DIR", str(tmp_path))
-    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("ARENA_STATS_ARENA_LOG_DIR", str(tmp_path))
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path / "data"))
     s = app.check_setup()
     assert s.log_found and s.detailed is True and s.ready and s.games == 0
     assert app.watcher_command()[-1] == "--watcher"
@@ -222,7 +222,7 @@ def test_tracker_app_helpers(tmp_path, monkeypatch):
 
 def test_meta_section(tmp_path):
     import json
-    from mtgbot.tracker import dashboard
+    from arena_stat_tracker.tracker import dashboard
     path = tmp_path / "standard.json"
     path.write_text(json.dumps({"source": "MTGGoldfish", "format": "standard", "fetched_at": "", "archetypes": [
         {"name": "Mono-Red Aggro", "meta_share": 0.12, "colors": "R", "key_cards": ["Shock"]},
@@ -245,7 +245,7 @@ def _share_rec(mid, gn=1, result="win"):
 
 
 def test_share_off_by_default_and_anonymized(tmp_path):
-    from mtgbot.tracker import share
+    from arena_stat_tracker.tracker import share
     path = str(tmp_path / "sharing.json")
     sent = []
     post = lambda kind, sharer, data: sent.append((kind, sharer, data))  # noqa: E731
@@ -267,7 +267,7 @@ def test_share_off_by_default_and_anonymized(tmp_path):
 
 
 def test_share_batches_and_delete(tmp_path):
-    from mtgbot.tracker import share
+    from arena_stat_tracker.tracker import share
     path = str(tmp_path / "sharing.json")
     big = [dict(_share_rec(f"m{i}"), deck=list(range(400))) for i in range(30)]
     payloads = []
@@ -303,7 +303,7 @@ def _release_json(tag, sums_ok=True):
 
 def test_update_check_and_versions():
     import json
-    from mtgbot.tracker import update
+    from arena_stat_tracker.tracker import update
     assert update.newer("v1.0", "0.9.9") and update.newer("0.6.1", "0.6") and not update.newer("v0.6.0", "0.6.0")
     assert not update.newer("garbage", "0.6.0")
     get = lambda url: json.dumps(_release_json("v99.0.0")).encode()  # noqa: E731
@@ -317,7 +317,7 @@ def test_update_check_and_versions():
 def test_update_download_checks_hash(tmp_path):
     import hashlib
     import pytest
-    from mtgbot.tracker import update
+    from arena_stat_tracker.tracker import update
     rel = update.release_from_json(_release_json("v99.0.0"))
     blob = b"installer bytes"
     good = f"{hashlib.sha256(blob).hexdigest()}  {rel.installer_name}\n{'0' * 64}  ArenaStatTracker.exe\n"
@@ -333,8 +333,8 @@ def test_update_download_checks_hash(tmp_path):
 # ---------------- live deck guess window ----------------
 
 def test_deck_guess_switch_and_lines(tmp_path, monkeypatch):
-    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
-    from mtgbot.tracker import app, guesswin
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
+    from arena_stat_tracker.tracker import app, guesswin
     assert not guesswin.guess_enabled()
     guesswin.set_guess_enabled(True)
     assert guesswin.guess_enabled()
@@ -353,8 +353,8 @@ def test_deck_guess_switch_and_lines(tmp_path, monkeypatch):
 
 def test_refresh_after_match_never_raises(tmp_path, monkeypatch):
     import json
-    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
-    from mtgbot.tracker import refresh
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
+    from arena_stat_tracker.tracker import refresh
     res = refresh.refresh(str(tmp_path / "missing.log"))
     assert {"accuracy", "recap", "database"} <= set(res)
     assert res["database"] == "ok" and res["games"] == "0"
@@ -363,8 +363,8 @@ def test_refresh_after_match_never_raises(tmp_path, monkeypatch):
 
 
 def test_deck_styles_sessions_and_odd_card():
-    from mtgbot.tracker import dashboard
-    from mtgbot.tracker.stats import current_session, deck_style, style_summary
+    from arena_stat_tracker.tracker import dashboard
+    from arena_stat_tracker.tracker.stats import current_session, deck_style, style_summary
     assert deck_style("Azorius Control") == "control" and deck_style("Mono-Red Aggro") == "aggro"
     assert deck_style("Dimir Reanimator") == "combo" and deck_style("Golgari Midrange") == "midrange"
     assert deck_style("Off-meta deck") == "" and deck_style("") == ""
@@ -393,15 +393,15 @@ def test_deck_styles_sessions_and_odd_card():
 
 
 def test_fan_notice_on_dashboard(tmp_path, monkeypatch):
-    from mtgbot.tracker import FAN_NOTICE, dashboard
-    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    from arena_stat_tracker.tracker import FAN_NOTICE, dashboard
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
     page = dashboard.render_html(dashboard.build_data(_stats_db()))
     assert FAN_NOTICE.startswith("Arena Stat Tracker is unofficial Fan Content permitted under the Fan Content Policy.")
     assert "Wizards of the Coast LLC" in page
 
 
 def test_update_prefers_new_installer_name():
-    from mtgbot.tracker import update
+    from arena_stat_tracker.tracker import update
     data = _release_json("v99.0.0")
     old = data["assets"][0]["name"]
     data["assets"].insert(0, {"name": old.replace("ArenaStatTracker", "MTGBotTracker"),
@@ -413,5 +413,25 @@ def test_update_prefers_new_installer_name():
 
 
 def test_store_package_off_outside_windows_store():
-    from mtgbot.tracker import update
+    from arena_stat_tracker.tracker import update
     assert update.store_package() is False
+
+
+def test_data_dir_keeps_the_old_folder(tmp_path, monkeypatch):
+    from arena_stat_tracker import paths
+    for k in ("MTGBOT_DATA_DIR", "ARENA_STATS_DATA_DIR"):  # keep-name
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    assert paths.data_dir() == str(tmp_path / "ArenaStatTracker")
+    (tmp_path / paths.LEGACY_DATA_FOLDER).mkdir()
+    assert paths.data_dir() == str(tmp_path / paths.LEGACY_DATA_FOLDER)
+    (tmp_path / "ArenaStatTracker").mkdir()
+    assert paths.data_dir() == str(tmp_path / "ArenaStatTracker")
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path / "x"))
+    assert paths.data_dir() == str(tmp_path / "x")
+
+
+def test_arena_install_dir_setting(monkeypatch, tmp_path):
+    from arena_stat_tracker import paths
+    monkeypatch.setenv("ARENA_STATS_ARENA_INSTALL_DIR", str(tmp_path))
+    assert paths.arena_install_candidates()[0] == str(tmp_path)

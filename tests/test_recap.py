@@ -1,8 +1,8 @@
 import datetime as dt
 
-from mtgbot.recap.build import day_period, recap, week_period, _rank_value
-from mtgbot.recap.render import render
-from mtgbot.shuffle.collect import Draw, GameRecord, Hand
+from arena_stat_tracker.recap.build import day_period, recap, week_period, _rank_value
+from arena_stat_tracker.recap.render import render
+from arena_stat_tracker.shuffle.collect import Draw, GameRecord, Hand
 
 LAND, SPELL = 9001, 9002
 DECK = [LAND] * 24 + [SPELL] * 36

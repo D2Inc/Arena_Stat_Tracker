@@ -12,13 +12,13 @@ shuffle), and how often you face each meta deck.
 - **Reads only Arena's own log file.** It never touches the Arena client, its memory or its
   network traffic, and it never plays or clicks for you.
 - **Your games stay on your PC** unless you turn on sharing (below). Everything is saved
-  under `%LOCALAPPDATA%\mtgbot` (or `MTGBOT_DATA_DIR`). There is no account and no telemetry.
+  under `%LOCALAPPDATA%\ArenaStatTracker` (or `ARENA_STATS_DATA_DIR`). There is no account and no telemetry.
 - **Optional sharing for the shuffle study, off by default.** The Sharing... button explains
   what would be sent and shows an example before you decide. If you turn it on, each finished
   game is sent without your Arena name, account id, opponent names, deck names or Arena's match
   ids: just the cards, hands, draws, result, queue, rank, turns and start time, grouped under a
   random id made for your install. Turn it off at any time, or "Turn off and delete" to ask for
-  everything you sent to be deleted. Code: [mtgbot/tracker/share.py](mtgbot/tracker/share.py).
+  everything you sent to be deleted. Code: [arena_stat_tracker/tracker/share.py](arena_stat_tracker/tracker/share.py).
   Full details: [privacy note](docs/privacy.md).
 - **Other web requests:** the "Update meta" button downloads public Standard deck lists from
   MTGGoldfish so the Meta section can name the decks you faced, and once a day the app checks
@@ -50,7 +50,7 @@ PC" (More info > Run anyway). Antivirus tools sometimes flag new, unsigned apps 
 PyInstaller by mistake. The full source and the build are here: the installer is built by the
 [GitHub Actions workflow](.github/workflows/installer.yml) from this repository, nothing is
 added by hand. To confirm a download was built here, install the GitHub CLI and run
-`gh attestation verify .\ArenaStatTracker-Setup-<version>.exe --repo D2Inc/Arena_Stat_Tracker`.
+`gh attestation verify .\ArenaStatTracker-Setup-<version>.exe --repo D2Studios/Arena_Stat_Tracker`.
 
 Up to version 0.6.4 the app was called MTGBot Tracker. Updating keeps your stats and replaces
 the old shortcuts; releases also carry `MTGBotTracker-Setup-<version>.exe`, the same installer
@@ -67,27 +67,27 @@ startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Rea
 When a newer release is out, the app shows "Update available" and an **Update now** button.
 It downloads the new installer from the Releases page, checks it against the release's
 `SHA256SUMS.txt`, installs it and reopens. Your games and settings are kept (they live in the
-data folder, not the app folder). Code: [mtgbot/tracker/update.py](mtgbot/tracker/update.py).
+data folder, not the app folder). Code: [arena_stat_tracker/tracker/update.py](arena_stat_tracker/tracker/update.py).
 
 ## From source
 
 ```
 pip install -e .[dev]
 python -m pytest -q
-mtgbot-tracker              # the app
-mtgbot-dashboard --update   # build the dashboard page from your logs
-mtgbot-history              # match history in the terminal (also: decks, rank, matchups)
+arena-tracker              # the app
+arena-dashboard --update   # build the dashboard page from your logs
+arena-history              # match history in the terminal (also: decks, rank, matchups)
 ```
 
-Other commands: `mtgbot-log` (log reader), `mtgbot-shuffle` (shuffle and land-luck checks),
-`mtgbot-recap` (daily/weekly recap), `mtgbot-deck` (opponent deck guesser, off unless asked),
-`mtgbot-accuracy` / `mtgbot-decks`. Details in [docs/tracker.md](docs/tracker.md).
+Other commands: `arena-log` (log reader), `arena-shuffle` (shuffle and land-luck checks),
+`arena-recap` (daily/weekly recap), `arena-deck` (opponent deck guesser, off unless asked),
+`arena-accuracy` / `arena-decks`. Details in [docs/tracker.md](docs/tracker.md).
 
 ## Building the installer
 
 `packaging\build.ps1` builds the app with PyInstaller (bootloader compiled from source, no
 UPX) and the installer with Inno Setup. The version number lives in one place,
-`mtgbot/__init__.py` (`__version__`). To release: bump it, merge, then push a matching tag
+`arena_stat_tracker/__init__.py` (`__version__`). To release: bump it, merge, then push a matching tag
 (`git tag v0.6.1 && git push origin v0.6.1`). GitHub builds the installer and publishes it as a
 Release with its SHA-256 checksums; the build stops if the tag and `__version__` differ.
 

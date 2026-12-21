@@ -1,14 +1,14 @@
 import json
 
-from mtgbot.accuracy.collect import (AccuracyGame, AccuracyTracker, DecisionRecord, games_from_tracker,
+from arena_stat_tracker.accuracy.collect import (AccuracyGame, AccuracyTracker, DecisionRecord, games_from_tracker,
                                      load_games, save_games)
-from mtgbot.accuracy.grade import advice_correct, compare, grade_advice, grade_guesses, mentions
-from mtgbot.accuracy.journal import AdviceJournal, load_journal
-from mtgbot.accuracy.report import render, summarize
-from mtgbot.guesser import Guesser
-from mtgbot.guesser.guess import OTHER
-from mtgbot.logreader import LogParser
-from mtgbot.logreader.report import tracker_snapshot
+from arena_stat_tracker.accuracy.grade import advice_correct, compare, grade_advice, grade_guesses, mentions
+from arena_stat_tracker.accuracy.journal import AdviceJournal, load_journal
+from arena_stat_tracker.accuracy.report import render, summarize
+from arena_stat_tracker.guesser import Guesser
+from arena_stat_tracker.guesser.guess import OTHER
+from arena_stat_tracker.logreader import LogParser
+from arena_stat_tracker.logreader.report import tracker_snapshot
 
 from synthetic_log import ME, MATCH, card, gre, gsm, hdr
 from helpers import _game_lines
@@ -196,7 +196,7 @@ def test_deck_name_from_event_pick():
 
 
 def test_deck_stats_tables(tmp_path):
-    from mtgbot.accuracy.decks import OFF_META, UNCLEAR, decks_json, render_decks
+    from arena_stat_tracker.accuracy.decks import OFF_META, UNCLEAR, decks_json, render_decks
     a = _game("m1", 1, {}, result="win")
     a.my_deck_name, a.guess = "Bears", {"answer": "Mono-Red Aggro", "settled": True}
     b = _game("m2", 1, {}, result="loss")

@@ -3,11 +3,11 @@ import os
 
 import pytest
 
-from mtgbot.cards import CardDB, arena_mana_to_braces
-from mtgbot.logreader import LogParser, Tracker, replay
-from mtgbot.logreader.archive import archive_log, session_stamp
-from mtgbot.logreader.parser import CLIENT_TO_GRE, GRE_TO_CLIENT, MATCH_ROOM
-from mtgbot.logreader.report import board_text, game_snapshot, match_review_text
+from arena_stat_tracker.cards import CardDB, arena_mana_to_braces
+from arena_stat_tracker.logreader import LogParser, Tracker, replay
+from arena_stat_tracker.logreader.archive import archive_log, session_stamp
+from arena_stat_tracker.logreader.parser import CLIENT_TO_GRE, GRE_TO_CLIENT, MATCH_ROOM
+from arena_stat_tracker.logreader.report import board_text, game_snapshot, match_review_text
 
 from synthetic_log import build
 
@@ -106,11 +106,11 @@ def test_archive_and_replay(tmp_path):
     assert t.matches[0].outcome == "win"
 
 
-REAL_LOG = os.environ.get("MTGBOT_TEST_LOG")
-REAL_DB = os.environ.get("MTGBOT_TEST_CARD_DB")
+REAL_LOG = os.environ.get("ARENA_STATS_TEST_LOG")
+REAL_DB = os.environ.get("ARENA_STATS_TEST_CARD_DB")
 
 
-@pytest.mark.skipif(not REAL_LOG, reason="set MTGBOT_TEST_LOG to a real Player.log")
+@pytest.mark.skipif(not REAL_LOG, reason="set ARENA_STATS_TEST_LOG to a real Player.log")
 def test_real_log_smoke():
     cards = CardDB(REAL_DB, use_scryfall=False) if REAL_DB else None
     t = replay(REAL_LOG, cards)
@@ -124,7 +124,7 @@ def test_real_log_smoke():
 
 
 def test_dashboard_render():
-    from mtgbot.logreader.dashboard import Style, render
+    from arena_stat_tracker.logreader.dashboard import Style, render
     t, _ = run(build())
     m, g = t.matches[0], t.current_game
     snap = game_snapshot(m, g, FakeCards())
@@ -146,7 +146,7 @@ def test_write_json_survives_locked_snapshot(tmp_path, monkeypatch):
     """The panel reading live_state.json must not crash the watcher (Windows WinError 5)."""
     import json
     import os
-    from mtgbot.logreader import cli
+    from arena_stat_tracker.logreader import cli
 
     real, calls = os.replace, []
 
