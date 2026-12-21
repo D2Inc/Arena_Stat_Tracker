@@ -19,13 +19,14 @@ OutputBaseFilename=ArenaStatTracker-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+SetupIconFile=app.ico
 CloseApplications=yes
 UninstallDisplayIcon={app}\ArenaStatTracker.exe
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=Arena Stat Tracker
 VersionInfoDescription=Arena Stat Tracker installer
 VersionInfoProductName=Arena Stat Tracker
-AppPublisherURL=https://github.com/D2Inc/MTGBot_Tracker
+AppPublisherURL=https://github.com/D2Inc/Arena_Stat_Tracker
 
 [Tasks]
 Name: "startup"; Description: "Start Arena Stat Tracker when Windows starts (minimized)"

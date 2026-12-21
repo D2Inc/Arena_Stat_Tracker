@@ -19,7 +19,7 @@ $version = (python -c "import mtgbot;print(mtgbot.__version__)")
 $parts = ($version.Split('.') + @('0', '0', '0'))[0..3] -join ', '
 $vi = (Get-Content packaging\version_info.txt -Raw).Replace('0, 0, 0, 0', $parts).Replace('0.0.0', $version)
 [IO.File]::WriteAllText((Join-Path $PWD "packaging\version_info.generated.txt"), $vi)
-python -m PyInstaller --noconfirm --clean --windowed --noupx --name ArenaStatTracker `
+python -m PyInstaller --noconfirm --clean --windowed --noupx --name ArenaStatTracker --icon packaging\app.ico `
     --version-file packaging\version_info.generated.txt `
     --collect-submodules mtgbot --collect-data mtgbot `
     --distpath packaging\dist --workpath packaging\build packaging\tracker_entry.py

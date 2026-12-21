@@ -410,3 +410,8 @@ def test_update_prefers_new_installer_name():
     assert rel.installer_name.startswith("ArenaStatTracker-Setup-")
     only_old = dict(data, assets=[a for a in data["assets"] if not a["name"].startswith("ArenaStatTracker")])
     assert update.release_from_json(only_old).installer_name.startswith("MTGBotTracker-Setup-")
+
+
+def test_store_package_off_outside_windows_store():
+    from mtgbot.tracker import update
+    assert update.store_package() is False

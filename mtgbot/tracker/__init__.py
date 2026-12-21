@@ -5,4 +5,4 @@ FAN_NOTICE = ("Arena Stat Tracker is unofficial Fan Content permitted under the 
               "Not approved/endorsed by Wizards. Portions of the materials used are property of "
               "Wizards of the Coast. \u00a9Wizards of the Coast LLC.")
 FAN_POLICY_URL = "https://company.wizards.com/en/legal/fancontentpolicy"
-PRIVACY_URL = "https://github.com/D2Inc/MTGBot_Tracker/blob/main/docs/privacy.md"
+PRIVACY_URL = "https://github.com/D2Inc/Arena_Stat_Tracker/blob/main/docs/privacy.md"

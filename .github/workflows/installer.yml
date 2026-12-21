@@ -1,6 +1,6 @@
 name: Windows installer
 
-# The same file lives in MTGBot (private, where the tracker is worked on) and MTGBot_Tracker
+# The same file lives in MTGBot (private, where the tracker is worked on) and Arena_Stat_Tracker
 # (public, releases only). Releases and build attestations happen only in the public repo.
 on:
   workflow_dispatch:
@@ -48,6 +48,13 @@ jobs:
         run: |
           python -c "from mtgbot.tracker.app import check_setup; print(check_setup())"
           if (-not (Test-Path packaging\dist\ArenaStatTracker\ArenaStatTracker.exe)) { throw "exe missing" }
+      - name: Microsoft Store package (MSIX)
+        shell: pwsh
+        run: packaging\build_msix.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ArenaStatTracker-Store
+          path: packaging/Output/*.msix
       - uses: actions/upload-artifact@v4
         with:
           name: ArenaStatTracker-Setup

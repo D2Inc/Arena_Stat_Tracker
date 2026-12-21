@@ -31,7 +31,7 @@ shuffle), and how often you face each meta deck.
 ## Requirements
 
 - Windows 10 or 11, 64-bit. No admin rights needed; installs for your user only.
-- MTG Arena with **Detailed Logs** turned on (Arena: Options > Account > Detailed Logs
+- Magic: The Gathering Arena with **Detailed Logs** turned on (Arena: Options > Account > Detailed Logs
   (Plugin Support)). The app tells you if it's off.
 - About 12 MB to download and about 40 MB installed. Python is bundled.
 
@@ -50,7 +50,7 @@ PC" (More info > Run anyway). Antivirus tools sometimes flag new, unsigned apps 
 PyInstaller by mistake. The full source and the build are here: the installer is built by the
 [GitHub Actions workflow](.github/workflows/installer.yml) from this repository, nothing is
 added by hand. To confirm a download was built here, install the GitHub CLI and run
-`gh attestation verify .\ArenaStatTracker-Setup-<version>.exe --repo D2Inc/MTGBot_Tracker`.
+`gh attestation verify .\ArenaStatTracker-Setup-<version>.exe --repo D2Inc/Arena_Stat_Tracker`.
 
 Up to version 0.6.4 the app was called MTGBot Tracker. Updating keeps your stats and replaces
 the old shortcuts; releases also carry `MTGBotTracker-Setup-<version>.exe`, the same installer

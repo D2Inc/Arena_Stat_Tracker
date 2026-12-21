@@ -252,6 +252,10 @@ def run_window(minimized: bool = False) -> int:
         upd.pack(fill="x", padx=20, pady=(0, 12), before=status)
 
     def check_updates() -> None:
+        if update.store_package():
+            lines["version"].config(text=f"Version {update.__version__} (updates come from the Microsoft Store)")
+            return
+
         def run():
             try:
                 rel = update.check()
