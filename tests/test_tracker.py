@@ -420,7 +420,7 @@ def test_store_package_off_outside_windows_store():
 def test_store_version_has_no_live_deck_guess(tmp_path, monkeypatch):
     import sys
     from arena_stat_tracker.logreader import cli
-    from arena_stat_tracker.tracker import app, guesswin, update
+    from arena_stat_tracker.tracker import app, dashboard, guesswin, update
     monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
     guesswin.set_guess_enabled(True)              # left on by the regular installer
     calls = []
@@ -434,6 +434,23 @@ def test_store_version_has_no_live_deck_guess(tmp_path, monkeypatch):
     assert not guesswin.available() and not guesswin.guess_enabled()
     app.main(["--watcher", "--guess"])
     assert "--guess" in calls[0] and "--guess" not in calls[1]
+    assert "guesser" not in dict(dashboard.sections())
+    monkeypatch.setattr(sys, "frozen", False)
+    assert "guesser" in dict(dashboard.sections())
+
+
+def test_match_table_hides_games_column_for_best_of_one():
+    from arena_stat_tracker.tracker.dashboard import _match_table
+    row = {"started_ms": 0, "queue": "Ranked", "deck_name": "A", "opp_deck": "B", "on_play_g1": 1, "best_of": 1,
+           "game_wins": 1, "game_losses": 0, "result": "win", "rank": "Gold 1"}
+    assert ">Games<" not in _match_table([row]) and ">Rank<" in _match_table([row])
+    assert ">Games<" in _match_table([dict(row, best_of=3, game_wins=2)])
+
+
+def test_app_icon_is_there():
+    from arena_stat_tracker.tracker import app
+    import os
+    assert os.path.exists(app.icon_path())
 
 
 def test_data_dir_keeps_the_old_folder(tmp_path, monkeypatch):

@@ -122,10 +122,27 @@ def open_file(path: str) -> None:
 BG, CARD, FG, MUTED, BLUE, GREEN, RED = "#0d121b", "#151c28", "#e6ebf2", "#aab4c3", "#4c8dff", "#5fd39a", "#ff8a7a"
 
 
+def icon_path() -> str:
+    """app.ico: packed beside the code in the installed app, in packaging/ in a source checkout."""
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(getattr(sys, "_MEIPASS", "") or os.path.join(here, "..", "..", "packaging"), "app.ico")
+
+
+def set_icon(root) -> None:
+    """The app's icon on this window and its dialogs, instead of Tk's feather."""
+    if sys.platform != "win32":
+        return
+    try:
+        root.iconbitmap(default=icon_path())
+    except Exception:
+        pass                    # only the picture is missing
+
+
 def run_window(minimized: bool = False) -> int:
     import tkinter as tk
     root = tk.Tk()
     root.title("Arena Stat Tracker")
+    set_icon(root)
     root.configure(bg=BG)
     root.minsize(700, 320)
     font = ("Segoe UI", 10)

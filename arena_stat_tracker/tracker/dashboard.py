@@ -36,7 +36,12 @@ def lab_available() -> bool:
 
 def sections() -> list[tuple[str, str]]:
     """The sections this install shows."""
-    return [s for s in SECTIONS if s[0] != "lab" or lab_available()]
+    hidden = set()
+    if not lab_available():
+        hidden.add("lab")
+    if store_package():
+        hidden.add("guesser")       # the Store version has no live deck guess to score
+    return [s for s in SECTIONS if s[0] not in hidden]
 
 
 def dashboard_path() -> str:
@@ -308,6 +313,9 @@ h1{margin:0;font-size:28px;color:#fff}h2{margin:0;font-size:16px;font-weight:600
 .card{padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
 .big{flex:2 1 520px}.small{flex:1 1 300px}
 .scroll{overflow-x:auto}
+.matches td:nth-child(3),.matches td:nth-child(4){white-space:normal;overflow-wrap:anywhere;min-width:96px}
+.matches th,.matches td{padding-left:8px;padding-right:8px}
+.small tbody th{white-space:normal}.small th,.small td{padding-left:8px;padding-right:8px}
 main>section,.scope{display:flex;flex-direction:column;gap:18px}
 table{width:100%;border-collapse:separate;border-spacing:0}
 th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #263041;white-space:nowrap}
@@ -352,6 +360,16 @@ def _kpi(label: str, big: str, sub: str, cls: str = "") -> str:
     return f'<div class="kpi"><div class="kl">{label}</div><div class="kb {cls}">{big}</div><div class="sub">{sub}</div></div>'
 
 
+MATCH_COLS = ["When", "Queue", "My deck", "Opponent deck", "Game 1", "Games", "Result", "Rank"]
+
+
+def _match_table(rows: list[dict]) -> str:
+    """Matches, newest first. The Games column (2-1...) only shows when there's a best-of-three."""
+    keep = [i for i, c in enumerate(MATCH_COLS) if c != "Games" or any((r["best_of"] or 1) > 1 for r in rows)]
+    return '<div class="matches">' + _table([MATCH_COLS[i] for i in keep],
+                                            [[r[i] for i in keep] for r in _match_rows(rows)], row_header=False) + "</div>"
+
+
 def _match_rows(rows: list[dict]) -> list[list[str]]:
     return [[E(_when(r["started_ms"])), E(r["queue"]), E(_deck_label(r)), E(r["opp_deck"] or "unclear"),
              {1: "Play", 0: "Draw"}.get(r["on_play_g1"], "?"),
@@ -389,8 +407,7 @@ def _overview(s: dict, rank: dict) -> str:
                    [[E(d["deck"]), str(d["matches"]), _rec(d), f"<b>{_pct(d['winrate'])}</b>", _rec(d["on_play"]),
                      _rec(d["on_draw"]), _day(dt.date.fromtimestamp(d["last"] / 1000) if d["last"] else None)]
                     for d in s["decks"][:6]])
-    recent = _table(["When", "Queue", "My deck", "Opponent deck", "Game 1", "Games", "Result", "Rank"],
-                    _match_rows(s["recent"]), row_header=False)
+    recent = _match_table(s["recent"])
     mu = _table(["Opponent deck", "Matches", "W-L", "Win%"],
                 [[E(m["opp"]), str(m["matches"]), _rec(m), f"<b>{_pct(m['winrate'])}</b>"] for m in s["matchups"][:6]])
     return (f'<div class="kpis">{k}</div>{odd_card}<div class="row"><div class="card big"><h2>Your decks</h2>{decks}</div>'
@@ -398,7 +415,7 @@ def _overview(s: dict, rank: dict) -> str:
             f'<div class="muted">Rank at the end of each day.</div></div></div>'
             f'<div class="row"><div class="card big"><h2>Recent matches</h2>{recent}</div>'
             f'<div class="card small"><h2>{E(s["top_deck"] or "Top deck")} vs</h2>{mu}'
-            f'<div class="muted">Deck guesser\'s call. {s["unclear"]} match(es) ended too early to call.</div></div></div>')
+            f'<div class="muted">Worked out from the cards they showed. {s["unclear"]} match(es) ended too early to call.</div></div></div>')
 
 
 def _num(x, nd: int = 1) -> str:
@@ -511,11 +528,11 @@ def render_html(data: dict) -> str:
     hist_stats = ('<div class="card"><h2>Win rate</h2>' + _table(
         ["", "Overall", sess_head],
         [[E(name), _cell(_get(hs["all"], k)), _cell(_get(hs["session"], k))] for name, k in lines])
-        + '<div class="muted">Deck styles are guessed from the opponent deck\'s name (the deck guesser\'s call); '
+        + '<div class="muted">Deck styles are guessed from the opponent deck\'s name (worked out from the cards they showed); '
           'off-meta or unclear means it didn\'t match a known meta deck. A session is matches with no break over 2 hours. To change a deck\'s style, add it to '
           'tracker\\deck_styles.json, e.g. {"Azorius Momo": "control"}.</div></div>')
     hist = section("history", "Match history", f"{len(data['history'])} matches, newest first.",
-                   hist_stats + f'<div class="card">{_table(["When", "Queue", "My deck", "Opponent deck", "Game 1", "Games", "Result", "Rank"], _match_rows(data["history"]), row_header=False)}</div>')
+                   hist_stats + f'<div class="card">{_match_table(data["history"])}</div>')
     deck_cards = [f'<div class="card">{_table(["Deck", "Matches", "W-L", "Win%", "On play", "On draw", "Versions", "Last played"], [[E(d["deck"]), str(d["matches"]), _rec(d), f"<b>{_pct(d['winrate'])}</b>", _rec_pct(d["on_play"]), _rec_pct(d["on_draw"]), str(len(d["versions"])), _day(d["last"])] for d in data["decks"]])}</div>']
     for d in data["decks"]:
         if len(d["versions"]) > 1:
@@ -565,8 +582,9 @@ def render_html(data: dict) -> str:
     guess = section("guesser", "Deck guesser", "Called = its top guess was the right deck by the end of the opponent's 2nd turn.",
                     f'<div class="kpis">{_kpi("All time", gs(g["all"]), "games with a sure answer")}'
                     f'{_kpi("This week", gs(g["week"]), "games with a sure answer")}</div>'
-                    + ("" if store_package() else
-                       '<div class="muted">The guesser runs only when the watcher is started with --guess.</div>'))
+                    '<div class="muted">The guesser runs only when the watcher is started with --guess.</div>')
+    if store_package():
+        guess = ""
     mv = data["meta"]
     if mv["decks"]:
         age = mv["age_days"]
@@ -578,7 +596,7 @@ def render_html(data: dict) -> str:
         om = mv["off_meta"]
         meta_body = (f'<div class="card">{_table(["#", "Deck", "Colors", "Meta share", "You faced it", "Your W-L", "Your win%", "Key cards"], mrows)}'
                      f'<div class="muted">Meta share is from {E(mv["source"])} ({E(when)}). "You faced it" counts matches '
-                     f'where the deck guesser was sure: {mv["faced_total"]} of your matches. Off-meta decks: '
+                     f'where the cards they showed made their deck clear: {mv["faced_total"]} of your matches. Off-meta decks: '
                      f'{om["faced"]} ({_rec(om["record"])}).</div></div>')
     else:
         meta_body = ('<div class="card muted">No meta list yet. Run <b>arena-deck update</b> to download the '
