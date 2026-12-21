@@ -17,7 +17,8 @@ from typing import Optional
 
 from . import db
 from .history import match_rows
-from .stats import _deck_label, _wl, deck_stats, matchup_stats, rank_history, rank_value
+from .stats import (STYLE_LABELS, STYLES, _deck_label, _wl, current_session, deck_stats, matchup_stats,
+                    rank_history, rank_value, style_overrides, style_summary)
 
 SECTIONS = [("overview", "Overview"), ("meta", "Meta"), ("history", "Match history"), ("decks", "Decks"), ("rank", "Rank"),
             ("luck", "Land luck"), ("lab", "Lab vs real"), ("guesser", "Deck guesser"), ("allstats", "All stats")]
@@ -105,6 +106,36 @@ def _luck_word(t: dict) -> tuple[str, str]:
     return "Normal", s
 
 
+_ODD_NAMES = {"screw": "Too few lands (mana screw)", "flood": "Too many lands (flood)", "odd": "Odd draws"}
+
+
+def odd_results(recs: list) -> list[str]:
+    """Only the land-luck results that look unusual, as plain sentences ([] when all is normal).
+
+    Flood / screw / odd-draw counts: chance under 0.05 (at least 2 games judged). The full
+    shuffle checks (opening hands, every draw, ...): chance under 0.01 with enough data."""
+    out: list[str] = []
+    if not recs:
+        return out
+    try:
+        from ..shuffle.analyze import analyze, tally
+        t = tally(recs)
+        for key, name in _ODD_NAMES.items():
+            k = t.get(key) or {}
+            if k.get("judged", 0) >= 2 and k.get("p") is not None and k["p"] < 0.05:
+                more = "more" if k["count"] > k["expected"] else "fewer"
+                out.append(f"{name}: {k['count']} of {k['judged']} games, {more} than the "
+                           f"{k['expected']:.1f} a fair shuffle gives (chance {k['p']:.3f})")
+        for c in analyze(recs).overall:
+            if c.enough and c.p < 0.01:
+                unit = f" {c.unit}" if c.unit else ""
+                out.append(f"{c.title}: {c.observed:.0f}{unit} vs {c.expected:.1f} expected "
+                           f"from a fair shuffle (chance {c.p:.3f})")
+    except Exception:
+        pass
+    return out
+
+
 def _scope(conn: sqlite3.Connection, label: str, since: Optional[dt.date], ranked: bool) -> dict:
     rows = [r for r in match_rows(conn, since=since, ranked_only=ranked) if r["result"] in ("win", "loss")]
     life = _wl(rows)
@@ -114,6 +145,11 @@ def _scope(conn: sqlite3.Connection, label: str, since: Optional[dt.date], ranke
     peak = max(ranked_rows, key=lambda r: rank_value(r["rank"]) or -1, default=None)
     first = ranked_rows[0]["rank"] if ranked_rows else ""
     luck = _luck(conn, {r["match_id"] for r in rows})
+    sess = current_session(rows)
+    sess_ids = {r["match_id"] for r in sess}
+    all_recs = _shuffle_recs(conn, {r["match_id"] for r in rows})
+    odd = odd_results(all_recs)
+    sess_odd = odd_results([r for r in all_recs if r.match_id in sess_ids])
     decks = {}
     for r in rows:
         decks.setdefault(_deck_label(r), []).append(r)
@@ -131,6 +167,10 @@ def _scope(conn: sqlite3.Connection, label: str, since: Optional[dt.date], ranke
     return {"label": label, "record": life, "play": play, "draw": draw,
             "rank": ranked_rows[-1]["rank"] if ranked_rows else "", "first_rank": first,
             "peak": peak["rank"] if peak else "", "luck": luck, "decks": deck_rows, "top_deck": top,
+            "session": _wl(sess), "session_start": sess[0]["started_ms"] if sess else 0,
+            "session_play": _wl([r for r in sess if r["on_play_g1"] == 1]),
+            "session_draw": _wl([r for r in sess if r["on_play_g1"] == 0]),
+            "odd": odd, "session_odd": sess_odd,
             "matchups": mu_rows, "unclear": unclear,
             "recent": sorted(rows, key=lambda r: -(r["started_ms"] or 0))[:8],
             "last_ms": max((r["started_ms"] or 0 for r in rows), default=0)}
@@ -144,6 +184,10 @@ def build_data(conn: sqlite3.Connection, today: Optional[dt.date] = None) -> dic
         "week": _scope(conn, "This week", week, False),
         "ranked": _scope(conn, "Ranked only", None, True)}}
     data["history"] = [r for r in match_rows(conn)]
+    ov = style_overrides()
+    sess = current_session(data["history"])
+    data["history_stats"] = {"all": style_summary(data["history"], ov), "session": style_summary(sess, ov),
+                             "session_start": sess[0]["started_ms"] if sess else 0}
     data["decks"] = deck_stats(conn)
     data["rank"] = rank_history(conn)
     data["matchups"] = matchup_stats(conn)
@@ -326,13 +370,20 @@ def _rank_bars(days: list[dict]) -> str:
 
 
 def _overview(s: dict, rank: dict) -> str:
-    rec, luck_word, luck_sub = s["record"], *_luck_word(s["luck"])
+    rec = s["record"]
     rank_sub = (f"Peak {E(s['peak'])}. Started at {E(s['first_rank'])}" if s["rank"] else "No ranked matches")
     k = (_kpi("Record", _rec(rec), f"{_pct(rec['winrate'])} over {rec['matches']} matches")
          + _kpi("Rank", E(s["rank"] or "-"), rank_sub, "blue")
          + _kpi("Play vs draw", f"{_pct(s['play']['winrate'])} / {_pct(s['draw']['winrate'])}",
                 f"{_rec(s['play'])} on the play, {_rec(s['draw'])} on the draw")
-         + _kpi("Land luck", luck_word, E(luck_sub), "green" if luck_word == "Normal" else "red"))
+         + _kpi("This session", _rec(s["session"]),
+                f"{_pct(s['session']['winrate'])} since {E(_when(s['session_start']))}" if s["session_start"]
+                else "No games yet"))
+    odd = [("", x) for x in s["odd"]] + [("This session: ", x) for x in s["session_odd"] if x not in s["odd"]]
+    odd_card = ('<div class="card odd"><h2>Odd results</h2><ul>'
+                + "".join(f"<li>{E(a + b)}</li>" for a, b in odd)
+                + '</ul><div class="muted">Results a fair shuffle rarely gives. Land luck shows only when '
+                  'something looks unusual; the Land luck page has the full numbers.</div></div>') if odd else ""
     decks = _table(["Deck", "Matches", "W-L", "Win%", "On play", "On draw", "Last played"],
                    [[E(d["deck"]), str(d["matches"]), _rec(d), f"<b>{_pct(d['winrate'])}</b>", _rec(d["on_play"]),
                      _rec(d["on_draw"]), _day(dt.date.fromtimestamp(d["last"] / 1000) if d["last"] else None)]
@@ -341,7 +392,7 @@ def _overview(s: dict, rank: dict) -> str:
                     _match_rows(s["recent"]), row_header=False)
     mu = _table(["Opponent deck", "Matches", "W-L", "Win%"],
                 [[E(m["opp"]), str(m["matches"]), _rec(m), f"<b>{_pct(m['winrate'])}</b>"] for m in s["matchups"][:6]])
-    return (f'<div class="kpis">{k}</div><div class="row"><div class="card big"><h2>Your decks</h2>{decks}</div>'
+    return (f'<div class="kpis">{k}</div>{odd_card}<div class="row"><div class="card big"><h2>Your decks</h2>{decks}</div>'
             f'<div class="card small"><h2>Rank by day</h2>{_rank_bars(rank["days"])}'
             f'<div class="muted">Rank at the end of each day.</div></div></div>'
             f'<div class="row"><div class="card big"><h2>Recent matches</h2>{recent}</div>'
@@ -430,8 +481,27 @@ def render_html(data: dict) -> str:
     overview = section("overview", "Overview",
                        f"Standard, every queue. Last game {E(_when(last))}." if last else "No games yet.",
                        scopes, f'<div class="pills">{pills}</div>')
+    hs = data["history_stats"]
+
+    def _cell(d: dict) -> str:
+        if not d["matches"]:
+            return "0 matches"
+        return (f"<b>{d['matches']} match{'es' if d['matches'] != 1 else ''}</b> &middot; "
+                f"{_rec(d)} &middot; {_pct(d['winrate'])} won")
+    sess_head = f"This session (since {_when(hs['session_start'])})" if hs["session_start"] else "This session"
+    lines = ([("All matches", "record")] + [(f"vs {STYLE_LABELS[st]}", st) for st in STYLES]
+             + [("vs off-meta / unclear", "unknown"), ("On the play", "play"), ("On the draw", "draw")])
+
+    def _get(x: dict, k: str) -> dict:
+        return x["styles"][k] if k in x["styles"] else x[k]
+    hist_stats = ('<div class="card"><h2>Win rate</h2>' + _table(
+        ["", "Overall", sess_head],
+        [[E(name), _cell(_get(hs["all"], k)), _cell(_get(hs["session"], k))] for name, k in lines])
+        + '<div class="muted">Deck styles are guessed from the opponent deck\'s name (the deck guesser\'s call); '
+          'off-meta or unclear means it didn\'t match a known meta deck. A session is matches with no break over 2 hours. To change a deck\'s style, add it to '
+          'tracker\\deck_styles.json, e.g. {"Azorius Momo": "control"}.</div></div>')
     hist = section("history", "Match history", f"{len(data['history'])} matches, newest first.",
-                   f'<div class="card">{_table(["When", "Queue", "My deck", "Opponent deck", "Game 1", "Games", "Result", "Rank"], _match_rows(data["history"]), row_header=False)}</div>')
+                   hist_stats + f'<div class="card">{_table(["When", "Queue", "My deck", "Opponent deck", "Game 1", "Games", "Result", "Rank"], _match_rows(data["history"]), row_header=False)}</div>')
     deck_cards = [f'<div class="card">{_table(["Deck", "Matches", "W-L", "Win%", "On play", "On draw", "Versions", "Last played"], [[E(d["deck"]), str(d["matches"]), _rec(d), f"<b>{_pct(d['winrate'])}</b>", _rec_pct(d["on_play"]), _rec_pct(d["on_draw"]), str(len(d["versions"])), _day(d["last"])] for d in data["decks"]])}</div>']
     for d in data["decks"]:
         if len(d["versions"]) > 1:

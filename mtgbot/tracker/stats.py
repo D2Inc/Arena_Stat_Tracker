@@ -210,3 +210,67 @@ def render_matchups(stats: list[dict]) -> str:
     body = [[_clip(d["deck"], 28), _clip(d["opponent"], 30), d["matches"], _rec(d), _pct(d),
              f"{_rec(d['on_play'])}", f"{_rec(d['on_draw'])}"] for d in stats]
     return _table(["My deck", "Opponent deck", "Matches", "W-L", "Win%", "Play", "Draw"], body)
+
+
+# ---------------- deck styles and play sessions ----------------
+
+STYLES = ("control", "aggro", "combo", "midrange")
+STYLE_LABELS = {"control": "Control", "aggro": "Aggro", "combo": "Combo", "midrange": "Midrange / other"}
+# Guessed from the deck's name; <data dir>\tracker\deck_styles.json ({"Deck name": "control"}) overrides.
+_STYLE_WORDS = {
+    "control": ("control",),
+    "combo": ("combo", "reanimator", "sacrifice", "storm", "harmonizer", "battlecrier"),
+    "aggro": ("aggro", "prowess", "tokens", "landfall", "lifegain", "dwarves", "discard", "burn",
+              "weenie", "red deck wins", "affinity", "heroic"),
+}
+SESSION_GAP_MS = 2 * 3600 * 1000      # a break this long starts a new play session
+
+
+def style_overrides(path: Optional[str] = None) -> dict:
+    import json
+    import os
+    from .. import paths
+    path = path or os.path.join(paths.data_dir(), "tracker", "deck_styles.json")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            d = json.load(fh)
+        return {str(k).lower(): str(v).lower() for k, v in d.items() if str(v).lower() in STYLES}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+def deck_style(name: str, overrides: Optional[dict] = None) -> str:
+    """control / aggro / combo / midrange, or "" when the deck is unknown or off-meta."""
+    n = (name or "").strip().lower()
+    if not n or n in ("off-meta deck", "unclear", "other"):
+        return ""
+    if overrides and n in overrides:
+        return overrides[n]
+    for style in ("control", "combo", "aggro"):
+        if any(w in n for w in _STYLE_WORDS[style]):
+            return style
+    return "midrange"
+
+
+def current_session(rows: list[dict], gap_ms: int = SESSION_GAP_MS) -> list[dict]:
+    """The latest run of matches with no break longer than ``gap_ms`` between them."""
+    rs = sorted((r for r in rows if r.get("started_ms")), key=lambda r: r["started_ms"])
+    if not rs:
+        return []
+    start = len(rs) - 1
+    while start > 0 and rs[start]["started_ms"] - rs[start - 1]["started_ms"] <= gap_ms:
+        start -= 1
+    return rs[start:]
+
+
+def style_summary(rows: list[dict], overrides: Optional[dict] = None) -> dict:
+    """Record overall, on the play / draw, and against each deck style."""
+    done = [r for r in rows if r["result"] in ("win", "loss")]
+    by = {s: [] for s in STYLES}
+    unknown = []
+    for r in done:
+        s = deck_style(r.get("opp_deck") or "", overrides)
+        (by[s] if s else unknown).append(r)
+    return {"record": _wl(done), "play": _wl([r for r in done if r["on_play_g1"] == 1]),
+            "draw": _wl([r for r in done if r["on_play_g1"] == 0]),
+            "styles": {s: _wl(v) for s, v in by.items()}, "unknown": _wl(unknown)}

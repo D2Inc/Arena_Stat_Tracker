@@ -350,3 +350,33 @@ def test_refresh_after_match_never_raises(tmp_path, monkeypatch):
     assert res["database"] == "ok" and res["games"] == "0"
     saved = json.load(open(tmp_path / "tracker" / "last_refresh.json"))
     assert saved["database"] == "ok" and saved["ms"] > 0
+
+
+def test_deck_styles_sessions_and_odd_card():
+    from mtgbot.tracker import dashboard
+    from mtgbot.tracker.stats import current_session, deck_style, style_summary
+    assert deck_style("Azorius Control") == "control" and deck_style("Mono-Red Aggro") == "aggro"
+    assert deck_style("Dimir Reanimator") == "combo" and deck_style("Golgari Midrange") == "midrange"
+    assert deck_style("Off-meta deck") == "" and deck_style("") == ""
+    assert deck_style("Azorius Momo", {"azorius momo": "control"}) == "control"
+    h = 3600 * 1000
+    rows = [{"started_ms": t * h, "result": res, "on_play_g1": play, "opp_deck": opp}
+            for t, res, play, opp in ((0, "win", 1, "Azorius Control"), (1, "loss", 0, "Mono-Red Aggro"),
+                                      (10, "win", 1, "Dimir Reanimator"), (11, "loss", 1, ""),
+                                      (12, "win", 0, "Mono-Red Aggro"))]
+    sess = current_session(rows)
+    assert [r["started_ms"] // h for r in sess] == [10, 11, 12]
+    s = style_summary(rows)
+    assert s["record"]["matches"] == 5 and s["styles"]["aggro"] == {"wins": 1, "losses": 1, "matches": 2, "winrate": 0.5}
+    assert s["unknown"]["matches"] == 1 and s["play"]["matches"] == 3
+    page = dashboard._overview({"record": s["record"], "rank": "", "peak": "", "first_rank": "", "play": s["play"],
+                                "draw": s["draw"], "session": style_summary(sess)["record"], "session_start": 10 * h,
+                                "odd": ["Too many lands (flood): 9 of 10 games"], "session_odd": [],
+                                "decks": [], "recent": [], "matchups": [], "top_deck": "", "unclear": 0},
+                               {"days": []})
+    assert "Odd results" in page and "flood" in page and "This session" in page
+    page2 = dashboard._overview({**{"record": s["record"], "rank": "", "peak": "", "first_rank": "", "play": s["play"],
+                                    "draw": s["draw"], "session": s["record"], "session_start": 0},
+                                 "odd": [], "session_odd": [], "decks": [], "recent": [], "matchups": [],
+                                 "top_deck": "", "unclear": 0}, {"days": []})
+    assert "Odd results" not in page2 and "Land luck" not in page2
