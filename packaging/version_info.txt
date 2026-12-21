@@ -1,4 +1,4 @@
-# Windows version resource for MTGBotTracker.exe (PyInstaller --version-file).
+# Windows version resource for ArenaStatTracker.exe (PyInstaller --version-file).
 # Files without version info look more suspicious to antivirus heuristics.
 # build.ps1 fills in the version from mtgbot.__version__ (0.0.0 here is a placeholder).
 VSVersionInfo(
@@ -6,13 +6,13 @@ VSVersionInfo(
                     OS=0x40004, fileType=0x1, subtype=0x0, date=(0, 0)),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('CompanyName', 'MTGBot'),
-      StringStruct('FileDescription', 'MTGBot Tracker - private MTG Arena stat tracker'),
+      StringStruct('CompanyName', 'Arena Stat Tracker'),
+      StringStruct('FileDescription', 'Arena Stat Tracker - private stat tracker for your own Arena games'),
       StringStruct('FileVersion', '0.0.0'),
-      StringStruct('InternalName', 'MTGBotTracker'),
-      StringStruct('LegalCopyright', 'MTGBot'),
-      StringStruct('OriginalFilename', 'MTGBotTracker.exe'),
-      StringStruct('ProductName', 'MTGBot Tracker'),
+      StringStruct('InternalName', 'ArenaStatTracker'),
+      StringStruct('LegalCopyright', 'Arena Stat Tracker'),
+      StringStruct('OriginalFilename', 'ArenaStatTracker.exe'),
+      StringStruct('ProductName', 'Arena Stat Tracker'),
       StringStruct('ProductVersion', '0.0.0')])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])])
   ]

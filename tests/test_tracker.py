@@ -184,7 +184,7 @@ def test_dashboard_page(tmp_path, monkeypatch):
     assert "<script>alert(1)</script>" not in page and "&lt;script&gt;alert(1)" in page
     assert "Gold 2" in page and "Mono-Red Aggro" in page
     out = dashboard.write_dashboard(conn, str(tmp_path / "d.html"))
-    assert "MTGBot" in open(out, encoding="utf-8").read()
+    assert "Arena Stat Tracker" in open(out, encoding="utf-8").read()
 
 
 def test_dashboard_all_stats(tmp_path, monkeypatch):
@@ -295,7 +295,7 @@ def test_share_batches_and_delete(tmp_path):
 # ---------------- update check ----------------
 
 def _release_json(tag, sums_ok=True):
-    assets = [{"name": f"MTGBotTracker-Setup-{tag.lstrip('v')}.exe", "browser_download_url": "https://x/setup.exe"}]
+    assets = [{"name": f"ArenaStatTracker-Setup-{tag.lstrip('v')}.exe", "browser_download_url": "https://x/setup.exe"}]
     if sums_ok:
         assets.append({"name": "SHA256SUMS.txt", "browser_download_url": "https://x/sums"})
     return {"tag_name": tag, "html_url": "https://x/rel", "assets": assets}
@@ -308,7 +308,7 @@ def test_update_check_and_versions():
     assert not update.newer("garbage", "0.6.0")
     get = lambda url: json.dumps(_release_json("v99.0.0")).encode()  # noqa: E731
     rel = update.check(get)
-    assert rel and rel.version == "99.0.0" and rel.installer_name == "MTGBotTracker-Setup-99.0.0.exe"
+    assert rel and rel.version == "99.0.0" and rel.installer_name == "ArenaStatTracker-Setup-99.0.0.exe"
     assert update.check(lambda url: json.dumps(_release_json("v0.0.1")).encode()) is None
     assert update.check(lambda url: json.dumps(_release_json("v99.0.0", sums_ok=False)).encode()) is None
     assert update.check(lambda url: json.dumps(dict(_release_json("v99.0.0"), prerelease=True)).encode()) is None
@@ -320,7 +320,7 @@ def test_update_download_checks_hash(tmp_path):
     from mtgbot.tracker import update
     rel = update.release_from_json(_release_json("v99.0.0"))
     blob = b"installer bytes"
-    good = f"{hashlib.sha256(blob).hexdigest()}  {rel.installer_name}\n{'0' * 64}  MTGBotTracker.exe\n"
+    good = f"{hashlib.sha256(blob).hexdigest()}  {rel.installer_name}\n{'0' * 64}  ArenaStatTracker.exe\n"
     files = {"https://x/sums": good.encode(), "https://x/setup.exe": blob}
     path = update.download(rel, str(tmp_path), get=files.__getitem__)
     assert open(path, "rb").read() == blob
@@ -390,3 +390,23 @@ def test_deck_styles_sessions_and_odd_card():
                                  "odd": [], "session_odd": [], "decks": [], "recent": [], "matchups": [],
                                  "top_deck": "", "unclear": 0}, {"days": []})
     assert "Odd results" not in page2 and "Land luck" not in page2
+
+
+def test_fan_notice_on_dashboard(tmp_path, monkeypatch):
+    from mtgbot.tracker import FAN_NOTICE, dashboard
+    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    page = dashboard.render_html(dashboard.build_data(_stats_db()))
+    assert FAN_NOTICE.startswith("Arena Stat Tracker is unofficial Fan Content permitted under the Fan Content Policy.")
+    assert "Wizards of the Coast LLC" in page
+
+
+def test_update_prefers_new_installer_name():
+    from mtgbot.tracker import update
+    data = _release_json("v99.0.0")
+    old = data["assets"][0]["name"]
+    data["assets"].insert(0, {"name": old.replace("ArenaStatTracker", "MTGBotTracker"),
+                              "browser_download_url": "https://x/old.exe"})
+    rel = update.release_from_json(data)
+    assert rel.installer_name.startswith("ArenaStatTracker-Setup-")
+    only_old = dict(data, assets=[a for a in data["assets"] if not a["name"].startswith("ArenaStatTracker")])
+    assert update.release_from_json(only_old).installer_name.startswith("MTGBotTracker-Setup-")

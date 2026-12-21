@@ -1,4 +1,4 @@
-"""MTGBot Tracker: the app the Windows installer starts.
+"""Arena Stat Tracker: the app the Windows installer starts.
 
 A small window that checks your setup (Arena log found, Detailed Logs on), keeps the free log
 watcher running in the background while it's open, and opens your stats dashboard. No play
@@ -8,7 +8,7 @@ the shuffle study (off by default; see share.py). The other web request is the U
 button, which downloads the public Standard meta from MTGGoldfish, and a daily check of this
 app's GitHub releases page for updates (see update.py).
 
-``mtgbot-tracker`` runs it from a source install; the installer's ``MTGBotTracker.exe`` is the
+``mtgbot-tracker`` runs it from a source install; the installer's ``ArenaStatTracker.exe`` is the
 same thing. ``--minimized`` starts it in the taskbar (the installer's "start with Windows").
 """
 
@@ -22,7 +22,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .. import paths
-from . import guesswin, share, update
+from . import FAN_NOTICE, PRIVACY_URL, guesswin, share, update
 
 ARENA_HELP = ("In Arena: Options (gear) > Account > tick \"Detailed Logs (Plugin Support)\", "
               "then restart Arena.")
@@ -112,6 +112,9 @@ def update_meta() -> None:
 
 def open_file(path: str) -> None:
     import webbrowser
+    if path.startswith(("https://", "http://")):
+        webbrowser.open(path)
+        return
     webbrowser.open("file:///" + os.path.abspath(path).replace("\\", "/").lstrip("/"))
 
 
@@ -122,11 +125,11 @@ BG, CARD, FG, MUTED, BLUE, GREEN, RED = "#0d121b", "#151c28", "#e6ebf2", "#aab4c
 def run_window(minimized: bool = False) -> int:
     import tkinter as tk
     root = tk.Tk()
-    root.title("MTGBot Tracker")
+    root.title("Arena Stat Tracker")
     root.configure(bg=BG)
     root.minsize(700, 320)
     font = ("Segoe UI", 10)
-    tk.Label(root, text="MTGBot Tracker", bg=BG, fg="#ffffff", font=("Segoe UI", 16, "bold")).pack(
+    tk.Label(root, text="Arena Stat Tracker", bg=BG, fg="#ffffff", font=("Segoe UI", 16, "bold")).pack(
         anchor="w", padx=20, pady=(18, 2))
     tk.Label(root, text="Private and free. Your stats stay on this PC.", bg=BG, fg=MUTED, font=font).pack(
         anchor="w", padx=20)
@@ -140,6 +143,13 @@ def run_window(minimized: bool = False) -> int:
     buttons.pack(fill="x", padx=20, pady=(0, 18))
     status = tk.Label(root, text="", bg=BG, fg=MUTED, font=font, anchor="w")
     status.pack(fill="x", padx=20, pady=(0, 12))
+    small = ("Segoe UI", 8)
+    foot = tk.Frame(root, bg=BG)
+    foot.pack(side="bottom", fill="x", padx=20, pady=(0, 10))
+    tk.Label(foot, text=FAN_NOTICE, bg=BG, fg=MUTED, font=small, justify="left", anchor="w",
+             wraplength=520).pack(side="left", fill="x", expand=True)
+    tk.Button(foot, text="Privacy", command=lambda: open_file(PRIVACY_URL), font=small, relief="flat",
+              cursor="hand2", bg=BG, fg=MUTED, activebackground=CARD, activeforeground="#ffffff").pack(side="right")
     watcher: list[Optional[subprocess.Popen]] = [None]
 
     def refresh() -> None:
@@ -312,6 +322,9 @@ def sharing_dialog(root, font, status, refresh) -> None:
                   bg=BLUE if primary else CARD, fg="#ffffff", activebackground="#3a72d6",
                   activeforeground="#ffffff").pack(side="left", padx=(0, 8))
 
+    def privacy():
+        open_file(PRIVACY_URL)
+
     def show_me():
         from ..shuffle.collect import load_records, records_path
         import json
@@ -353,6 +366,7 @@ def sharing_dialog(root, font, status, refresh) -> None:
             done(f"Sharing is off, but the deletion request failed ({type(exc).__name__}). Try again later.")
 
     b("Show me an example", show_me)
+    b("Privacy note", privacy)
     if share.available() and not on:
         b("Share my games", turn_on, True)
         if s.get("sent"):

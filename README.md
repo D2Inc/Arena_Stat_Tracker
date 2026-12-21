@@ -1,6 +1,6 @@
-# MTGBot Tracker
+# Arena Stat Tracker
 
-A private stat tracker for your own MTG Arena games, for Windows.
+A private stat tracker for your own Magic: The Gathering Arena games, for Windows.
 
 It reads the log file Arena writes on your PC (`Player.log`), keeps every game you play in a
 local database, and shows your stats in a dashboard page: record, rank by day, play vs draw,
@@ -19,6 +19,7 @@ shuffle), and how often you face each meta deck.
   ids: just the cards, hands, draws, result, queue, rank, turns and start time, grouped under a
   random id made for your install. Turn it off at any time, or "Turn off and delete" to ask for
   everything you sent to be deleted. Code: [mtgbot/tracker/share.py](mtgbot/tracker/share.py).
+  Full details: [privacy note](docs/privacy.md).
 - **Other web requests:** the "Update meta" button downloads public Standard deck lists from
   MTGGoldfish so the Meta section can name the decks you faced, and once a day the app checks
   this repository's Releases page for a newer version (a plain request that sends nothing
@@ -36,23 +37,28 @@ shuffle), and how often you face each meta deck.
 
 ## Install
 
-Download `MTGBotTracker-Setup-<version>.exe` and `SHA256SUMS.txt` from the
+Download `ArenaStatTracker-Setup-<version>.exe` and `SHA256SUMS.txt` from the
 [Releases](../../releases) page. To check the download, run this in PowerShell and compare it
 with the line in `SHA256SUMS.txt`:
 
 ```
-Get-FileHash .\MTGBotTracker-Setup-<version>.exe -Algorithm SHA256
+Get-FileHash .\ArenaStatTracker-Setup-<version>.exe -Algorithm SHA256
 ```
 
 The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your
 PC" (More info > Run anyway). Antivirus tools sometimes flag new, unsigned apps built with
 PyInstaller by mistake. The full source and the build are here: the installer is built by the
 [GitHub Actions workflow](.github/workflows/installer.yml) from this repository, nothing is
-added by hand.
+added by hand. To confirm a download was built here, install the GitHub CLI and run
+`gh attestation verify .\ArenaStatTracker-Setup-<version>.exe --repo D2Inc/MTGBot_Tracker`.
+
+Up to version 0.6.4 the app was called MTGBot Tracker. Updating keeps your stats and replaces
+the old shortcuts; releases also carry `MTGBotTracker-Setup-<version>.exe`, the same installer
+under the old name, so older versions can update themselves.
 
 ## Use
 
-Start **MTGBot Tracker**. It watches Arena's log while it runs (optionally from Windows
+Start **Arena Stat Tracker**. It watches Arena's log while it runs (optionally from Windows
 startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Read past games
 (imports what's still in Arena's logs), Update meta, Data folder, Sharing..., Deck guess
 
@@ -85,5 +91,6 @@ UPX) and the installer with Inno Setup. The version number lives in one place,
 (`git tag v0.6.1 && git push origin v0.6.1`). GitHub builds the installer and publishes it as a
 Release with its SHA-256 checksums; the build stops if the tag and `__version__` differ.
 
-MTGBot Tracker is unofficial fan software, not made or endorsed by Wizards of the Coast.
-Magic: The Gathering and MTG Arena are trademarks of Wizards of the Coast LLC.
+Arena Stat Tracker is unofficial Fan Content permitted under the Fan Content Policy. Not
+approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the
+Coast. ©Wizards of the Coast LLC.

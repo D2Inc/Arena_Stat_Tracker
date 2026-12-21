@@ -67,7 +67,7 @@ def lines_for(snap: Optional[dict], n: int = 3) -> tuple[str, list[tuple[str, st
         return "Starting the deck guesser...", []
     g = snap.get("opponent_guess") or {}
     if g.get("no_meta"):
-        return "No meta yet: click Update meta in MTGBot Tracker.", []
+        return "No meta yet: click Update meta in Arena Stat Tracker.", []
     seen = len({c.get("name") for c in snap.get("opponent_cards_seen") or []})
     if not seen:
         return "No opponent cards seen yet", []

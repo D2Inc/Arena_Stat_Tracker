@@ -28,7 +28,9 @@ from .. import __version__
 REPO = "D2Inc/MTGBot_Tracker"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
-INSTALLER = re.compile(r"^MTGBotTracker-Setup-[\w.\-]+\.exe$")
+# Releases before the rename (0.6.4 and older) look for MTGBotTracker-Setup-*.exe, so the release
+# also carries a copy under that name; accept either here.
+INSTALLER = re.compile(r"^(ArenaStatTracker|MTGBotTracker)-Setup-[\w.\-]+\.exe$")
 INSTALLER_ARGS = ["/SILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CLOSEAPPLICATIONS"]
 
 
@@ -65,7 +67,8 @@ def release_from_json(data: dict) -> Optional[Release]:
     if not isinstance(data, dict) or data.get("draft") or data.get("prerelease"):
         return None
     assets = {a.get("name", ""): a.get("browser_download_url", "") for a in data.get("assets", [])}
-    inst = next((n for n in assets if INSTALLER.match(n)), None)
+    inst = next((n for n in sorted(assets, key=lambda n: not n.startswith("ArenaStatTracker"))
+                 if INSTALLER.match(n)), None)
     if not inst or not assets.get("SHA256SUMS.txt"):
         return None
     return Release(version=str(data.get("tag_name", "")).lstrip("v"), page=data.get("html_url") or RELEASES_PAGE,
