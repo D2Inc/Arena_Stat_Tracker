@@ -14,9 +14,13 @@ python -m pip install --upgrade pip wheel setuptools
 $env:PYINSTALLER_COMPILE_BOOTLOADER = "1"
 python -m pip install --force-reinstall --no-binary pyinstaller "pyinstaller>=6.11,<7"
 python -m pip install .
-$version = (python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+$version = (python -c "import mtgbot;print(mtgbot.__version__)")
+# The exe's version resource gets the same number (the template holds 0.0.0 placeholders).
+$parts = ($version.Split('.') + @('0', '0', '0'))[0..3] -join ', '
+$vi = (Get-Content packaging\version_info.txt -Raw).Replace('0, 0, 0, 0', $parts).Replace('0.0.0', $version)
+[IO.File]::WriteAllText((Join-Path $PWD "packaging\version_info.generated.txt"), $vi)
 python -m PyInstaller --noconfirm --clean --windowed --noupx --name MTGBotTracker `
-    --version-file packaging\version_info.txt `
+    --version-file packaging\version_info.generated.txt `
     --collect-submodules mtgbot --collect-data mtgbot `
     --distpath packaging\dist --workpath packaging\build packaging\tracker_entry.py
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source

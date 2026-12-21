@@ -4,7 +4,8 @@ A small window that checks your setup (Arena log found, Detailed Logs on), keeps
 watcher running in the background while it's open, and opens your stats dashboard. No play
 advice, no deck guesser, no Claude: your games stay on this PC unless you turn on sharing for
 the shuffle study (off by default; see share.py). The other web request is the Update meta
-button, which downloads the public Standard meta from MTGGoldfish.
+button, which downloads the public Standard meta from MTGGoldfish, and a daily check of this
+app's GitHub releases page for updates (see update.py).
 
 ``mtgbot-tracker`` runs it from a source install; the installer's ``MTGBotTracker.exe`` is the
 same thing. ``--minimized`` starts it in the taskbar (the installer's "start with Windows").
@@ -20,7 +21,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .. import paths
-from . import share
+from . import share, update
 
 ARENA_HELP = ("In Arena: Options (gear) > Account > tick \"Detailed Logs (Plugin Support)\", "
               "then restart Arena.")
@@ -121,7 +122,7 @@ def run_window(minimized: bool = False) -> int:
     root = tk.Tk()
     root.title("MTGBot Tracker")
     root.configure(bg=BG)
-    root.minsize(460, 300)
+    root.minsize(700, 320)
     font = ("Segoe UI", 10)
     tk.Label(root, text="MTGBot Tracker", bg=BG, fg="#ffffff", font=("Segoe UI", 16, "bold")).pack(
         anchor="w", padx=20, pady=(18, 2))
@@ -130,7 +131,7 @@ def run_window(minimized: bool = False) -> int:
     box = tk.Frame(root, bg=CARD, padx=16, pady=12)
     box.pack(fill="x", padx=20, pady=14)
     lines = {k: tk.Label(box, bg=CARD, fg=FG, font=font, justify="left", anchor="w", wraplength=400)
-             for k in ("log", "detailed", "games", "watcher", "share")}
+             for k in ("log", "detailed", "games", "watcher", "share", "version")}
     for w in lines.values():
         w.pack(fill="x", pady=2)
     buttons = tk.Frame(root, bg=BG)
@@ -191,12 +192,57 @@ def run_window(minimized: bool = False) -> int:
         root.destroy()
 
     root.protocol("WM_DELETE_WINDOW", on_close)
+    upd = tk.Frame(root, bg=BG)
+    upd_btn = tk.Button(upd, text="Update now", font=font, relief="flat", padx=14, pady=8, cursor="hand2",
+                        bg=GREEN, fg="#0d121b", activebackground="#4cbf86")
+    lines["version"].config(text=f"Version {update.__version__}", fg=MUTED)
+
+    def offer(rel) -> None:
+        lines["version"].config(text=f"Version {update.__version__}. Update available: {rel.version}", fg=GREEN)
+        if update.can_self_update():
+            upd_btn.config(command=lambda: install(rel))
+        else:
+            upd_btn.config(text="See what's new", command=lambda: open_file(rel.page))
+        upd_btn.pack(side="left")
+        upd.pack(fill="x", padx=20, pady=(0, 12), before=status)
+
+    def check_updates() -> None:
+        def run():
+            try:
+                rel = update.check()
+            except Exception:
+                rel = None          # offline or GitHub busy: try again tomorrow
+            if rel:
+                root.after(0, lambda: offer(rel))
+        threading.Thread(target=run, daemon=True).start()
+        root.after(24 * 3600 * 1000, check_updates)
+
+    def install(rel) -> None:
+        upd_btn.config(state="disabled")
+        status.config(text=f"Downloading {rel.version}...")
+
+        def run():
+            try:
+                path = update.download(rel)
+            except Exception as exc:
+                msg = f"Update failed: {exc}"[:140]
+                root.after(0, lambda: (status.config(text=msg), upd_btn.config(state="normal")))
+                return
+
+            def go():
+                status.config(text="Installing the update; the app will reopen.")
+                update.run_installer(path)
+                on_close()
+            root.after(0, go)
+        threading.Thread(target=run, daemon=True).start()
+
     watcher[0] = start_watcher()
     try:
         build_dashboard()        # so the watcher keeps it current after each game
     except Exception:
         pass
     refresh()
+    check_updates()
     if minimized:
         root.iconify()
     root.mainloop()
