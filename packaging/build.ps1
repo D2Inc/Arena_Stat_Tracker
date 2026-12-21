@@ -21,7 +21,7 @@ $vi = (Get-Content packaging\version_info.txt -Raw).Replace('0, 0, 0, 0', $parts
 [IO.File]::WriteAllText((Join-Path $PWD "packaging\version_info.generated.txt"), $vi)
 python -m PyInstaller --noconfirm --clean --windowed --noupx --name ArenaStatTracker --icon packaging\app.ico `
     --version-file packaging\version_info.generated.txt `
-    --collect-submodules arena_stat_tracker --collect-data arena_stat_tracker `
+    --collect-submodules arena_stat_tracker --collect-data arena_stat_tracker --add-data "packaging\app.ico;." `
     --distpath packaging\dist --workpath packaging\build packaging\tracker_entry.py
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
