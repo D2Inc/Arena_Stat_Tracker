@@ -5,7 +5,7 @@ deck guesser (``--guess``) and writes its guess into ``live_state.json``; this w
 file every second and shows the opponent's likely decks with their chances, from the cards they
 have shown so far and the Standard meta (Update meta in the app). No play advice and no web
 requests. Each finished game is scored ("called by their turn 2") in ``overlay\\guesses.jsonl``
-for the dashboard's Deck guesser page.
+for the dashboard's Deck guesser page. Not in the Microsoft Store version (see available()).
 """
 
 from __future__ import annotations
@@ -17,6 +17,7 @@ from typing import Optional
 from .. import paths
 from ..guesser.guess import OTHER
 from ..overlay.guessscore import GuessScore
+from . import update
 
 BG, CARD, FG, MUTED, GREEN = "#0d121b", "#151c28", "#e6ebf2", "#aab4c3", "#5fd39a"
 
@@ -29,7 +30,15 @@ def settings_path() -> str:
     return os.path.join(paths.data_dir(), "tracker", "app.json")
 
 
+def available() -> bool:
+    """The Microsoft Store version has no live deck guess, whatever the settings file says (the
+    regular installer's settings are in the same folder)."""
+    return not update.store_package()
+
+
 def guess_enabled() -> bool:
+    if not available():
+        return False
     try:
         with open(settings_path(), encoding="utf-8") as fh:
             return bool(json.load(fh).get("deck_guess"))

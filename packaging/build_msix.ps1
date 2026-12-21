@@ -13,6 +13,8 @@ $stage = "packaging\msix-stage"
 if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory $stage | Out-Null
 Copy-Item packaging\dist\ArenaStatTracker "$stage\ArenaStatTracker" -Recurse
+# Tells the app it is the Store version: no GitHub updates and no live deck guess (update.store_package).
+Set-Content "$stage\ArenaStatTracker\STORE_PACKAGE" "Microsoft Store version"
 Copy-Item packaging\msix\Assets "$stage\Assets" -Recurse
 $manifest = (Get-Content packaging\msix\AppxManifest.xml -Raw).Replace('Version="0.0.0.0"', "Version=""$msixVersion""")
 [IO.File]::WriteAllText((Join-Path $PWD "$stage\AppxManifest.xml"), $manifest)

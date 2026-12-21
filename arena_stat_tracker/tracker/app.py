@@ -3,8 +3,8 @@
 A small window that checks your setup (Arena log found, Detailed Logs on), keeps the free log
 watcher running in the background while it's open, and opens your stats dashboard. No play
 advice and no Claude. The opponent deck guess is off unless you turn on its switch (see
-guesswin.py). Your games stay on this PC unless you turn on sharing for
-the shuffle study (off by default; see share.py). The other web request is the Update meta
+guesswin.py), and the Microsoft Store version leaves it out. Your games stay on
+this PC unless you turn on sharing for the shuffle study (off by default; see share.py). The other web request is the Update meta
 button, which downloads the public Standard meta from MTGGoldfish, and a daily check of this
 app's GitHub releases page for updates (see update.py).
 
@@ -196,7 +196,7 @@ def run_window(minimized: bool = False) -> int:
                                              "Meta updated from MTGGoldfish. Dashboard updated.", True))
     btn("Data folder", lambda: open_file(paths.data_dir()))
     btn("Sharing...", lambda: sharing_dialog(root, font, status, refresh))
-    guess_btn = btn("Deck guess: off", lambda: toggle_guess())
+    guess_btn = btn("Deck guess: off", lambda: toggle_guess()) if guesswin.available() else None
     guess_win: list = [None]
 
     def show_guess_window() -> None:
@@ -408,7 +408,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     _ensure_streams()
     if "--watcher" in argv:
         from ..logreader.cli import main as log_main
-        return log_main(["--offline", *(["--guess"] if "--guess" in argv else []), "watch", "--quiet"]) or 0
+        guess = "--guess" in argv and guesswin.available()
+        return log_main(["--offline", *(["--guess"] if guess else []), "watch", "--quiet"]) or 0
     return run_window(minimized="--minimized" in argv)
 
 

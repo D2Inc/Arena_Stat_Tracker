@@ -19,6 +19,7 @@ from . import FAN_NOTICE, db
 from .history import match_rows
 from .stats import (STYLE_LABELS, STYLES, _deck_label, _wl, current_session, deck_stats, matchup_stats,
                     rank_history, rank_value, style_overrides, style_summary)
+from .update import store_package
 
 SECTIONS = [("overview", "Overview"), ("meta", "Meta"), ("history", "Match history"), ("decks", "Decks"), ("rank", "Rank"),
             ("luck", "Land luck"), ("lab", "Lab vs real"), ("guesser", "Deck guesser"), ("allstats", "All stats")]
@@ -564,7 +565,8 @@ def render_html(data: dict) -> str:
     guess = section("guesser", "Deck guesser", "Called = its top guess was the right deck by the end of the opponent's 2nd turn.",
                     f'<div class="kpis">{_kpi("All time", gs(g["all"]), "games with a sure answer")}'
                     f'{_kpi("This week", gs(g["week"]), "games with a sure answer")}</div>'
-                    '<div class="muted">The guesser runs only when the watcher is started with --guess.</div>')
+                    + ("" if store_package() else
+                       '<div class="muted">The guesser runs only when the watcher is started with --guess.</div>'))
     mv = data["meta"]
     if mv["decks"]:
         age = mv["age_days"]
