@@ -1,7 +1,7 @@
 """Update check for the installed app.
 
 On start (and once a day while open) the app asks GitHub for the latest release of
-D2Inc/MTGBot_Tracker. If it's newer than this version, the window shows "Update available" with
+D2Inc/Arena_Stat_Tracker. If it's newer than this version, the window shows "Update available" with
 an Update now button: it downloads the new installer and SHA256SUMS.txt from that release,
 checks the installer's SHA-256 against it, runs the installer quietly and closes the app; the
 installer reopens it when done. Your games and settings live in the data folder, not the app
@@ -25,7 +25,7 @@ from typing import Callable, Optional
 
 from .. import __version__
 
-REPO = "D2Inc/MTGBot_Tracker"
+REPO = "D2Inc/Arena_Stat_Tracker"
 LATEST = f"https://api.github.com/repos/{REPO}/releases/latest"
 RELEASES_PAGE = f"https://github.com/{REPO}/releases/latest"
 # Releases before the rename (0.6.4 and older) look for MTGBotTracker-Setup-*.exe, so the release
@@ -57,7 +57,7 @@ def newer(latest: str, current: str = __version__) -> bool:
 
 
 def _get(url: str, timeout: float = 15) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": "mtgbot-tracker",
+    req = urllib.request.Request(url, headers={"User-Agent": "arena-stat-tracker",
                                                "Accept": "application/vnd.github+json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return resp.read()
@@ -106,9 +106,24 @@ def download(rel: Release, folder: Optional[str] = None, get: Callable[[str], by
     return path
 
 
+def store_package() -> bool:
+    """True when running as the Microsoft Store (MSIX) app. The Store updates it, so the app
+    never checks GitHub or runs an installer then."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        length = ctypes.c_uint32(0)
+        # ERROR_INSUFFICIENT_BUFFER (122) means there is a package; APPMODEL_ERROR_NO_PACKAGE (15700) means not.
+        return ctypes.windll.kernel32.GetCurrentPackageFullName(ctypes.byref(length), None) == 122
+    except Exception:
+        return False
+
+
 def can_self_update() -> bool:
-    """Only the installed app updates itself; a source install updates with git pull."""
-    return sys.platform == "win32" and bool(getattr(sys, "frozen", False))
+    """Only the installed app updates itself; a source install updates with git pull, and the
+    Store app is updated by the Store."""
+    return sys.platform == "win32" and bool(getattr(sys, "frozen", False)) and not store_package()
 
 
 def run_installer(path: str) -> None:

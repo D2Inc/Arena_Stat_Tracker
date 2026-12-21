@@ -3,9 +3,9 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "mtgbot-tracker"
+name = "arena-stat-tracker"
 dynamic = ["version"]
-description = "Private stat tracker for your own MTG Arena games"
+description = "Private stat tracker for your own Magic: The Gathering Arena games"
 requires-python = ">=3.10"
 dependencies = []
 

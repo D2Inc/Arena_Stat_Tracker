@@ -300,7 +300,7 @@ def cmd_carddb(args) -> int:
 
 
 def main(argv: Optional[list[str]] = None) -> int:
-    ap = argparse.ArgumentParser(prog="mtgbot-log", description="MTG Arena Player.log reader")
+    ap = argparse.ArgumentParser(prog="mtgbot-log", description="Arena Player.log reader")
     ap.add_argument("--card-db", help="path to Arena's Raw_CardDatabase_*.mtga (auto-detected)")
     ap.add_argument("--offline", action="store_true", help="never call Scryfall")
     ap.add_argument("--no-cards", action="store_true", help="skip card names (show grpIds)")
