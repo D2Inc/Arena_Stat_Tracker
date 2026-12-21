@@ -8,7 +8,7 @@ later tools (deck and rank tracker, dashboard) read from one place.
   draws, play/draw, rank, deck name, opponent) and `accuracy\games.json` (deck guesser's call,
   closest meta deck). Each history only writes its own columns, so syncing one never wipes the
   other. The full record from each is kept as JSON in the row too.
-- The watcher (`mtgbot-log watch`, or the MTGBot Tracker app) adds each game as it ends.
+- The watcher (`mtgbot-log watch`, or the Arena Stat Tracker app) adds each game as it ends.
 - Free and local: no Claude, no web, no account.
 
 ## Use

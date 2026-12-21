@@ -1,11 +1,15 @@
 name: Windows installer
 
+# The same file lives in MTGBot (private, where the tracker is worked on) and MTGBot_Tracker
+# (public, releases only). Releases and build attestations happen only in the public repo.
 on:
   workflow_dispatch:
   push:
     branches: [main]
     tags: ["v*"]
+    paths: ["packaging/**", "mtgbot/tracker/**", "mtgbot/__init__.py", ".github/workflows/installer.yml"]
   pull_request:
+    paths: ["packaging/**", "mtgbot/tracker/**", "mtgbot/__init__.py", ".github/workflows/installer.yml"]
 
 permissions:
   contents: read
@@ -32,9 +36,10 @@ jobs:
           $v = python -c "import mtgbot;print(mtgbot.__version__)"
           if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} doesn't match mtgbot.__version__ ($v)" }
       - name: Tests
+        shell: pwsh
         run: |
           python -m pip install .[dev]
-          python -m pytest -q
+          if (Test-Path mtgbot\matchup) { python -m pytest -q tests/test_tracker.py } else { python -m pytest -q }
       - name: Build
         shell: pwsh
         run: packaging\build.ps1
@@ -42,30 +47,36 @@ jobs:
         shell: pwsh
         run: |
           python -c "from mtgbot.tracker.app import check_setup; print(check_setup())"
-          if (-not (Test-Path packaging\dist\MTGBotTracker\MTGBotTracker.exe)) { throw "exe missing" }
+          if (-not (Test-Path packaging\dist\ArenaStatTracker\ArenaStatTracker.exe)) { throw "exe missing" }
       - uses: actions/upload-artifact@v4
         with:
-          name: MTGBotTracker-Setup
+          name: ArenaStatTracker-Setup
           path: |
             packaging/Output/*.exe
             packaging/Output/SHA256SUMS.txt
 
   release:
     # A tag like v0.5.1 publishes the installer and its checksum as a GitHub Release.
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private
     needs: build
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: MTGBotTracker-Setup
+          name: ArenaStatTracker-Setup
           path: out
+      - name: Build attestation (proves the installer was built here from this tag)
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: out/*.exe
       - name: Create release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" \
-            --title "MTGBot Tracker $GITHUB_REF_NAME" \
-            --notes "Windows installer for MTGBot Tracker. Check the download against SHA256SUMS.txt."
+            --title "Arena Stat Tracker $GITHUB_REF_NAME" \
+            --notes "Windows installer for Arena Stat Tracker. Check the download against SHA256SUMS.txt, or confirm it was built by this repo with: gh attestation verify <installer.exe> --repo $GITHUB_REPOSITORY"

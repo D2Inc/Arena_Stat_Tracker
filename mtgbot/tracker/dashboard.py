@@ -15,7 +15,7 @@ import os
 import sqlite3
 from typing import Optional
 
-from . import db
+from . import FAN_NOTICE, db
 from .history import match_rows
 from .stats import (STYLE_LABELS, STYLES, _deck_label, _wl, current_session, deck_stats, matchup_stats,
                     rank_history, rank_value, style_overrides, style_summary)
@@ -587,9 +587,9 @@ def render_html(data: dict) -> str:
     built = data["built"].strftime("%b %d, %I:%M %p").replace(" 0", " ")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="refresh" content="60"><title>MTGBot stats</title><style>{CSS}</style></head>
-<body><div class="wrap"><nav aria-label="Dashboard sections"><div class="brand">MTGBot</div>{nav}
-<div class="foot">Private and free. Everything stays on this PC.<br>Updated {E(built)}.</div></nav>
+<meta http-equiv="refresh" content="60"><title>Arena Stat Tracker</title><style>{CSS}</style></head>
+<body><div class="wrap"><nav aria-label="Dashboard sections"><div class="brand">Arena Stat Tracker</div>{nav}
+<div class="foot">Private and free. Everything stays on this PC.<br>Updated {E(built)}.<br><br>{E(FAN_NOTICE)}</div></nav>
 <main>{overview}{meta_sec}{hist}{decks}{rank}{luck}{lab}{guess}{allstats}</main></div><script>{JS}</script></body></html>
 """
 
