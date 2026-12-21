@@ -231,6 +231,12 @@ def cmd_watch(args) -> int:
             note(f"Game {g.game_number} over: you {'won' if g.won else 'lost' if g.won is False else '?'}")
         if what == "match_over":
             update_tally()      # the match result only arrives now, after the last game_over
+            if not args.no_tally:
+                try:            # deck guesses, recaps, database, dashboard: in the background
+                    from ..tracker.refresh import after_match
+                    after_match(args.log, note)
+                except Exception as exc:
+                    note(f"Stats refresh not started: {type(exc).__name__}: {str(exc)[:60]}")
             if not args.no_archive:
                 p = archive_log(args.log, args.archive_dir)
                 if p:
