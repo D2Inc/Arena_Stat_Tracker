@@ -230,7 +230,7 @@ def test_meta_section(tmp_path):
 def _share_rec(mid, gn=1, result="win"):
     return {"match_id": mid, "game_number": gn, "started_ms": 1, "event_id": "Ladder", "best_of": 1,
             "on_play": True, "result": result, "match_result": result, "deck": [1, 2, 3],
-            "opponent": "SomeStreamer", "deck_name": "My Secret Deck", "deck_id": "abc",
+            "opponent": "SomeStreamer", "deck_name": "My Secret Deck", "deck_id": "DECK-ID-XYZ",
             "source_log": r"C:\Users\me\Player.log", "notes": ["x"], "rank": "Gold 2"}
 
 
@@ -245,7 +245,7 @@ def test_share_off_by_default_and_anonymized(tmp_path):
     assert share.send_pending(recs, path, post=post) == 2
     kind, sharer, data = sent[0]
     assert kind == "games" and sharer == s["sharer"]
-    for bad in ("SomeStreamer", "My Secret Deck", "abc", "Player.log", "m1", s["key"]):
+    for bad in ("SomeStreamer", "My Secret Deck", "DECK-ID-XYZ", "Player.log", "m1", s["key"]):
         assert bad not in data
     games = __import__("json").loads(data)["games"]
     assert {g["match_id"] for g in games} == {share.match_code("m1", s["key"]), share.match_code("m2", s["key"])}
