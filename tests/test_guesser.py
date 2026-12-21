@@ -3,11 +3,11 @@ import os
 
 import pytest
 
-from mtgbot.guesser import Guesser, match_seen
-from mtgbot.guesser.goldfish import Http, fetch_meta, parse_archetype_page, parse_metagame
-from mtgbot.guesser.meta import Archetype, Decklist, Meta, load_meta, norm, parse_decklist
-from mtgbot.logreader import replay
-from mtgbot.logreader.cli import main as log_main
+from arena_stat_tracker.guesser import Guesser, match_seen
+from arena_stat_tracker.guesser.goldfish import Http, fetch_meta, parse_archetype_page, parse_metagame
+from arena_stat_tracker.guesser.meta import Archetype, Decklist, Meta, load_meta, norm, parse_decklist
+from arena_stat_tracker.logreader import replay
+from arena_stat_tracker.logreader.cli import main as log_main
 
 from synthetic_log import build
 from test_logreader import FakeCards
@@ -118,7 +118,7 @@ def test_likely_unseen_cards():
 
 def test_no_meta():
     g = Guesser(Meta()).guess([{"name": "Shock", "copies": 1}])
-    assert g.no_meta and "mtgbot-deck update" in g.summary_line()
+    assert g.no_meta and "arena-deck update" in g.summary_line()
 
 
 def test_meta_roundtrip_and_custom_decks(tmp_path):
@@ -214,7 +214,7 @@ def test_match_seen_and_log_review(tmp_path, capsys):
 
 
 def test_guesser_cli(tmp_path, capsys):
-    from mtgbot.guesser.cli import main
+    from arena_stat_tracker.guesser.cli import main
     meta_path = META.save(str(tmp_path / "standard.json"))
     main(["--no-cards", "--meta", meta_path, "guess", "--cards",
           "Momo, Friendly Flier; Nova Hellkite; 2 Sage of the Skies"])

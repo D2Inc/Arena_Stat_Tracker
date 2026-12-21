@@ -53,4 +53,4 @@ Delete it yourself if you want your local stats gone too.
 
 ## Questions
 
-Open an issue on the [Arena_Stat_Tracker GitHub page](https://github.com/D2Inc/Arena_Stat_Tracker/issues).
+Open an issue on the [Arena_Stat_Tracker GitHub page](https://github.com/D2Studios/Arena_Stat_Tracker/issues).

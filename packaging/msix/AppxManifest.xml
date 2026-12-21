@@ -16,7 +16,7 @@
     <DisplayName>Arena Stat Tracker</DisplayName>
     <PublisherDisplayName>D2Inc</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <!-- Keep the stats folder in the real %LOCALAPPDATA%\mtgbot, so the Data folder button,
+    <!-- Keep the stats folder in the real %LOCALAPPDATA% (see paths.data_dir), so the Data folder button,
          Explorer and a later switch to the regular installer all see the same files. -->
     <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
   </Properties>

@@ -1,5 +1,5 @@
 ; Inno Setup script for Arena Stat Tracker. Built by packaging\build.ps1 or the GitHub workflow.
-; Installs for the current user only (no admin prompt). Your stats live in %LOCALAPPDATA%\mtgbot
+; Installs for the current user only (no admin prompt). Your stats live in %LOCALAPPDATA%\ArenaStatTracker (or the folder older versions used)
 ; and are kept when you uninstall.
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -26,7 +26,7 @@ VersionInfoVersion={#AppVersion}
 VersionInfoCompany=Arena Stat Tracker
 VersionInfoDescription=Arena Stat Tracker installer
 VersionInfoProductName=Arena Stat Tracker
-AppPublisherURL=https://github.com/D2Inc/Arena_Stat_Tracker
+AppPublisherURL=https://github.com/D2Studios/Arena_Stat_Tracker
 
 [Tasks]
 Name: "startup"; Description: "Start Arena Stat Tracker when Windows starts (minimized)"

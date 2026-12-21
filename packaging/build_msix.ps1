@@ -5,7 +5,7 @@
 # certification. Upload it in Partner Center > Arena Stat Tracker > Packages.
 $ErrorActionPreference = "Stop"
 Set-Location (Split-Path $PSScriptRoot -Parent)
-$version = (python -c "import mtgbot;print(mtgbot.__version__)")
+$version = (python -c "import arena_stat_tracker;print(arena_stat_tracker.__version__)")
 $parts = $version.Split('.')
 # The Store wants four numbers and the last one must be 0.
 $msixVersion = (($parts + @('0', '0', '0'))[0..2] -join '.') + '.0'

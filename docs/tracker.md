@@ -1,26 +1,26 @@
-# Game database and match history (`mtgbot-history`)
+# Game database and match history (`arena-history`)
 
 Phases 1-2 of the personal stat tracker: one SQLite file that holds every game you played, so
 later tools (deck and rank tracker, dashboard) read from one place.
 
-- File: `<data dir>\tracker\games.db` (`MTGBOT_DATA_DIR`, default `%LOCALAPPDATA%\mtgbot`).
+- File: `<data dir>\tracker\games.db` (`ARENA_STATS_DATA_DIR`, default `%LOCALAPPDATA%\ArenaStatTracker`).
 - Filled from the two histories the other tools already keep: `shuffle\games.json` (hands,
   draws, play/draw, rank, deck name, opponent) and `accuracy\games.json` (deck guesser's call,
   closest meta deck). Each history only writes its own columns, so syncing one never wipes the
   other. The full record from each is kept as JSON in the row too.
-- The watcher (`mtgbot-log watch`, or the Arena Stat Tracker app) adds each game as it ends.
+- The watcher (`arena-log watch`, or the Arena Stat Tracker app) adds each game as it ends.
 - Free and local: no Claude, no web, no account.
 
 ## Use
 
 ```
-mtgbot-history                 # last 25 matches (syncs the saved histories first)
-mtgbot-history --update       # read new games from Arena's logs and archived logs first
-mtgbot-history --all --deck "Jeskai" --since 2026-12-01 --ranked
-mtgbot-history --json          # for scripts
-mtgbot-history decks           # record per deck, play/draw split, each deck version and what changed
-mtgbot-history rank            # rank by day (start, end, record) and your peak
-mtgbot-history matchups --deck "Jeskai"   # your decks against each opponent deck
+arena-history                 # last 25 matches (syncs the saved histories first)
+arena-history --update       # read new games from Arena's logs and archived logs first
+arena-history --all --deck "Jeskai" --since 2026-12-01 --ranked
+arena-history --json          # for scripts
+arena-history decks           # record per deck, play/draw split, each deck version and what changed
+arena-history rank            # rank by day (start, end, record) and your peak
+arena-history matchups --deck "Jeskai"   # your decks against each opponent deck
 ```
 
 All views count matches (a Bo3 counts once) and use game 1 for play/draw. A deck version is
@@ -42,12 +42,12 @@ Arena's default names ("Imported Deck (13)") stay separate.
 - `matches` (view): games grouped by match, with game wins/losses and game 1 play/draw.
 
 
-## Dashboard (`mtgbot-dashboard`)
+## Dashboard (`arena-dashboard`)
 
 ```
-mtgbot-dashboard               # build <data dir>\tracker\dashboard.html and open it in your browser
-mtgbot-dashboard --update      # read new games from your Arena logs first
-mtgbot-dashboard --no-open     # just write the page
+arena-dashboard               # build <data dir>\tracker\dashboard.html and open it in your browser
+arena-dashboard --update      # read new games from your Arena logs first
+arena-dashboard --no-open     # just write the page
 ```
 
 One self-contained HTML page (no server, no web requests): Overview (record, rank, play vs
@@ -61,7 +61,7 @@ every minute, so an open tab stays current.
 
 ## Sharing for the shuffle study (optional, off by default)
 
-`mtgbot/tracker/share.py`, the app's **Sharing...** button. Settings in
+`arena_stat_tracker/tracker/share.py`, the app's **Sharing...** button. Settings in
 `<data dir>\tracker\sharing.json`. When on, the watcher sends finished games from
 `shuffle\games.json` after each game (in the background; a failure retries after the next
 game). Each game drops `opponent`, `deck_name`, `deck_id`, `source_log`, `notes` and the streak
@@ -70,4 +70,4 @@ fields; `match_id` becomes an HMAC code with a random key that stays on the PC. 
 `delete` request for that id and forgets it only once the request went through. The inbox
 address is `INBOX` in share.py (no credentials; the inbox only accepts new entries and the study
 screens what arrives): a Google Form whose answers go to a Sheet.
-`MTGBOT_SHARE_URL` points it at a JSON endpoint for testing.
+`ARENA_STATS_SHARE_URL` points it at a JSON endpoint for testing.

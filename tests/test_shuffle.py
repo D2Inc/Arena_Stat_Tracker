@@ -1,10 +1,10 @@
 import json
 import random
 
-from mtgbot.logreader.parser import LogParser
-from mtgbot.shuffle import stats
-from mtgbot.shuffle.analyze import analyze
-from mtgbot.shuffle.collect import (Draw, GameRecord, Hand, ShuffleTracker, add_streaks,
+from arena_stat_tracker.logreader.parser import LogParser
+from arena_stat_tracker.shuffle import stats
+from arena_stat_tracker.shuffle.analyze import analyze
+from arena_stat_tracker.shuffle.collect import (Draw, GameRecord, Hand, ShuffleTracker, add_streaks,
                                     records_from_tracker, replay_library)
 from tests.synthetic_log import ME, OPP, PLAYERS, ann, card, gre, gsm, hdr, zone
 
@@ -173,15 +173,15 @@ def test_rigged_streak_games_are_caught():
 
 
 def test_report_renders():
-    from mtgbot.shuffle.report import render
+    from arena_stat_tracker.shuffle.report import render
     text = render(analyze(_simulate(50)))
     assert "Short answer" in text and "After win streaks" in text
 
 
 # ---------------- live panel numbers ----------------
 def test_live_draw_stats_from_log():
-    from mtgbot.logreader.state import Tracker
-    from mtgbot.shuffle.live import draw_stats
+    from arena_stat_tracker.logreader.state import Tracker
+    from arena_stat_tracker.shuffle.live import draw_stats
     t = Tracker(None)
     for ev in LogParser().parse_lines(_build_log()):
         t.feed(ev)
@@ -193,7 +193,7 @@ def test_live_draw_stats_from_log():
 
 
 def test_history_survives_and_merges(tmp_path):
-    from mtgbot.shuffle.collect import collect, load_records, save_records
+    from arena_stat_tracker.shuffle.collect import collect, load_records, save_records
     old = _simulate(5)
     save_records(old, str(tmp_path / "g.json"))
     hist = load_records(str(tmp_path / "g.json"))
@@ -207,7 +207,7 @@ def test_history_survives_and_merges(tmp_path):
 
 def test_merge_fills_in_match_result():
     from copy import deepcopy
-    from mtgbot.shuffle.collect import merge_records
+    from arena_stat_tracker.shuffle.collect import merge_records
     done = _simulate(1)[0]
     assert done.match_result in ("win", "loss")
     early = deepcopy(done)
@@ -224,7 +224,7 @@ def test_merge_fills_in_match_result():
 
 
 def test_previous_log_added_once(tmp_path):
-    from mtgbot.shuffle.collect import add_log_to_history, load_records
+    from arena_stat_tracker.shuffle.collect import add_log_to_history, load_records
     log, hist = tmp_path / "Player-prev.log", str(tmp_path / "games.json")
     assert add_log_to_history(str(log), None, hist) == 0      # no such log
     log.write_text("".join(_build_log()))
@@ -234,7 +234,7 @@ def test_previous_log_added_once(tmp_path):
 
 
 def test_save_retries_when_file_is_busy(tmp_path, monkeypatch):
-    from mtgbot.shuffle import collect as c
+    from arena_stat_tracker.shuffle import collect as c
     real, calls = c.os.replace, []
 
     def busy_once(a, b):
@@ -251,7 +251,7 @@ def test_save_retries_when_file_is_busy(tmp_path, monkeypatch):
 
 def test_gz_logs_read(tmp_path):
     import gzip
-    from mtgbot.shuffle.collect import collect
+    from arena_stat_tracker.shuffle.collect import collect
     p = tmp_path / "Player_x.log.gz"
     with gzip.open(p, "wt") as fh:
         fh.write("".join(_build_log()))
@@ -263,14 +263,14 @@ def test_scan_and_play_draw():
     assert [b[0] for b in a.buckets][-1] == "after 3+ wins in a row"
     assert a.scan["cutoffs"] and a.scan["cutoffs"][0]["k"] == 1
     assert a.play_draw[0]["games"] == 300     # simulated games are all on the play
-    from mtgbot.shuffle.report import render
+    from arena_stat_tracker.shuffle.report import render
     text = render(a)
     assert "Is 3 the right streak" in text and "Going first vs. second" in text
 
 
 # ---------------- flood / screw / odd tally ----------------
 def test_game_flags_and_tally():
-    from mtgbot.shuffle.analyze import game_flags, tally
+    from arena_stat_tracker.shuffle.analyze import game_flags, tally
     fair = _simulate(300)
     t = tally(fair)
     assert t["games"] == 300
@@ -287,7 +287,7 @@ def test_game_flags_and_tally():
 
 
 def test_tally_skips_unfinished_and_flags_rigging():
-    from mtgbot.shuffle.analyze import tally
+    from arena_stat_tracker.shuffle.analyze import tally
     recs = _simulate(200, rig=lambda r: True)
     recs[0].result = "unfinished"
     t = tally(recs)
@@ -296,8 +296,8 @@ def test_tally_skips_unfinished_and_flags_rigging():
 
 
 def test_by_deck_groups_and_play_first():
-    from mtgbot.shuffle import bydeck
-    from mtgbot.shuffle.collect import Draw, GameRecord, Hand
+    from arena_stat_tracker.shuffle import bydeck
+    from arena_stat_tracker.shuffle.collect import Draw, GameRecord, Hand
 
     def game(mid, on_play, won):
         deck = [1] * 24 + [2] * 36
@@ -323,8 +323,8 @@ def test_by_deck_groups_and_play_first():
 
 def test_opening_hands_win_vs_loss():
     from types import SimpleNamespace
-    from mtgbot.shuffle import hands
-    from mtgbot.shuffle.collect import GameRecord, Hand
+    from arena_stat_tracker.shuffle import hands
+    from arena_stat_tracker.shuffle.collect import GameRecord, Hand
 
     db = {1: SimpleNamespace(types=["Land"], mana_cost=""), 2: SimpleNamespace(types=["Creature"], mana_cost="{1}{G}"),
           3: SimpleNamespace(types=["Creature"], mana_cost="{3}{G}{G}"), 4: SimpleNamespace(types=["Instant"], mana_cost="{X}{R}")}
@@ -346,9 +346,9 @@ def test_opening_hands_win_vs_loss():
 
 def test_rank_from_log_and_more_splits():
     from types import SimpleNamespace
-    from mtgbot.logreader.parser import LogParser
-    from mtgbot.shuffle import bydeck
-    from mtgbot.shuffle.collect import GameRecord, ShuffleTracker, rank_label
+    from arena_stat_tracker.logreader.parser import LogParser
+    from arena_stat_tracker.shuffle import bydeck
+    from arena_stat_tracker.shuffle.collect import GameRecord, ShuffleTracker, rank_label
 
     lines = ["[UnityCrossThreadLogger]12/11/2026 11:02:10 PM",
              "<== RankGetCombinedRankInfo(44240030-c477)",

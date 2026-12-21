@@ -14,14 +14,14 @@ python -m pip install --upgrade pip wheel setuptools
 $env:PYINSTALLER_COMPILE_BOOTLOADER = "1"
 python -m pip install --force-reinstall --no-binary pyinstaller "pyinstaller>=6.11,<7"
 python -m pip install .
-$version = (python -c "import mtgbot;print(mtgbot.__version__)")
+$version = (python -c "import arena_stat_tracker;print(arena_stat_tracker.__version__)")
 # The exe's version resource gets the same number (the template holds 0.0.0 placeholders).
 $parts = ($version.Split('.') + @('0', '0', '0'))[0..3] -join ', '
 $vi = (Get-Content packaging\version_info.txt -Raw).Replace('0, 0, 0, 0', $parts).Replace('0.0.0', $version)
 [IO.File]::WriteAllText((Join-Path $PWD "packaging\version_info.generated.txt"), $vi)
 python -m PyInstaller --noconfirm --clean --windowed --noupx --name ArenaStatTracker --icon packaging\app.ico `
     --version-file packaging\version_info.generated.txt `
-    --collect-submodules mtgbot --collect-data mtgbot `
+    --collect-submodules arena_stat_tracker --collect-data arena_stat_tracker `
     --distpath packaging\dist --workpath packaging\build packaging\tracker_entry.py
 $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
 if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }

@@ -13,18 +13,18 @@ dependencies = []
 dev = ["pytest"]
 
 [project.scripts]
-mtgbot-tracker = "mtgbot.tracker.app:main"
-mtgbot-dashboard = "mtgbot.tracker.dashboard:main"
-mtgbot-history = "mtgbot.tracker.cli:main"
-mtgbot-log = "mtgbot.logreader.cli:main"
-mtgbot-deck = "mtgbot.guesser.cli:main"
-mtgbot-shuffle = "mtgbot.shuffle.cli:main"
-mtgbot-accuracy = "mtgbot.accuracy.cli:main"
-mtgbot-decks = "mtgbot.accuracy.cli:decks_main"
-mtgbot-recap = "mtgbot.recap.cli:main"
+arena-tracker = "arena_stat_tracker.tracker.app:main"
+arena-dashboard = "arena_stat_tracker.tracker.dashboard:main"
+arena-history = "arena_stat_tracker.tracker.cli:main"
+arena-log = "arena_stat_tracker.logreader.cli:main"
+arena-deck = "arena_stat_tracker.guesser.cli:main"
+arena-shuffle = "arena_stat_tracker.shuffle.cli:main"
+arena-accuracy = "arena_stat_tracker.accuracy.cli:main"
+arena-decks = "arena_stat_tracker.accuracy.cli:decks_main"
+arena-recap = "arena_stat_tracker.recap.cli:main"
 
 [tool.setuptools.dynamic]
-version = {attr = "mtgbot.__version__"}
+version = {attr = "arena_stat_tracker.__version__"}
 
 [tool.setuptools.packages.find]
-include = ["mtgbot*"]
+include = ["arena_stat_tracker*"]
