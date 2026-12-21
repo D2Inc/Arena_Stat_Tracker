@@ -69,5 +69,5 @@ fields; `match_id` becomes an HMAC code with a random key that stays on the PC. 
 (under 30,000 characters per submission) under a random sharer id. "Turn off and delete" sends a
 `delete` request for that id and forgets it only once the request went through. The inbox
 address is `INBOX` in share.py (no credentials; the inbox only accepts new entries and the study
-screens what arrives). Until it's set, the switch says "not available yet".
+screens what arrives): a Google Form whose answers go to a Sheet.
 `MTGBOT_SHARE_URL` points it at a JSON endpoint for testing.
