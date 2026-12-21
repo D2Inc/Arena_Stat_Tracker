@@ -50,7 +50,7 @@ PC" (More info > Run anyway). Antivirus tools sometimes flag new, unsigned apps 
 PyInstaller by mistake. The full source and the build are here: the installer is built by the
 [GitHub Actions workflow](.github/workflows/installer.yml) from this repository, nothing is
 added by hand. To confirm a download was built here, install the GitHub CLI and run
-`gh attestation verify .\ArenaStatTracker-Setup-<version>.exe --repo D2Inc/Arena_Stat_Tracker`.
+`gh attestation verify .\ArenaStatTracker-Setup-<version>.exe --repo D2Studios/Arena_Stat_Tracker`.
 
 Up to version 0.6.4 the app was called MTGBot Tracker. Updating keeps your stats and replaces
 the old shortcuts; releases also carry `MTGBotTracker-Setup-<version>.exe`, the same installer

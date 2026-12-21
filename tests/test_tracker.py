@@ -429,3 +429,9 @@ def test_data_dir_keeps_the_old_folder(tmp_path, monkeypatch):
     assert paths.data_dir() == str(tmp_path / "ArenaStatTracker")
     monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path / "x"))
     assert paths.data_dir() == str(tmp_path / "x")
+
+
+def test_arena_install_dir_setting(monkeypatch, tmp_path):
+    from arena_stat_tracker import paths
+    monkeypatch.setenv("ARENA_STATS_ARENA_INSTALL_DIR", str(tmp_path))
+    assert paths.arena_install_candidates()[0] == str(tmp_path)

@@ -7,7 +7,7 @@ from typing import Optional
 
 
 def env(name: str) -> Optional[str]:
-    """Setting ``name`` from the environment: ARENA_STATS_<name>, or the older ARENA_STATS_<name>."""
+    """Setting ``name`` from the environment: ARENA_STATS_<name>, or the older setting name."""
     return os.environ.get("ARENA_STATS_" + name) or os.environ.get("MTGBOT_" + name)  # keep-name
 
 
@@ -61,9 +61,9 @@ def cache_dir() -> str:
 def arena_install_candidates(log_path: Optional[str] = None) -> list[str]:
     """Likely Arena install folders. The log's first lines name the real one."""
     found: list[str] = []
-    env = env("ARENA_INSTALL_DIR")
-    if env:
-        found.append(env)
+    override = env("ARENA_INSTALL_DIR")
+    if override:
+        found.append(override)
     for log in filter(None, [log_path, player_log(), player_prev_log()]):
         d = install_dir_from_log(log)
         if d:
