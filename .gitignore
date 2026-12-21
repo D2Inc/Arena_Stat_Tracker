@@ -12,3 +12,4 @@ packaging/dist/
 packaging/build/
 packaging/Output/
 *.spec
+packaging/version_info.generated.txt

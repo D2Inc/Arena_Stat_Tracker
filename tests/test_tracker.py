@@ -280,3 +280,41 @@ def test_share_batches_and_delete(tmp_path):
     share.delete_and_turn_off(path, post=post)
     assert sent[-1] == ("delete", sharer) and "sharer" not in share.load(path)
     assert share.turn_on(path)["sharer"] != sharer          # a new id next time
+
+
+# ---------------- update check ----------------
+
+def _release_json(tag, sums_ok=True):
+    assets = [{"name": f"MTGBotTracker-Setup-{tag.lstrip('v')}.exe", "browser_download_url": "https://x/setup.exe"}]
+    if sums_ok:
+        assets.append({"name": "SHA256SUMS.txt", "browser_download_url": "https://x/sums"})
+    return {"tag_name": tag, "html_url": "https://x/rel", "assets": assets}
+
+
+def test_update_check_and_versions():
+    import json
+    from mtgbot.tracker import update
+    assert update.newer("v1.0", "0.9.9") and update.newer("0.6.1", "0.6") and not update.newer("v0.6.0", "0.6.0")
+    assert not update.newer("garbage", "0.6.0")
+    get = lambda url: json.dumps(_release_json("v99.0.0")).encode()  # noqa: E731
+    rel = update.check(get)
+    assert rel and rel.version == "99.0.0" and rel.installer_name == "MTGBotTracker-Setup-99.0.0.exe"
+    assert update.check(lambda url: json.dumps(_release_json("v0.0.1")).encode()) is None
+    assert update.check(lambda url: json.dumps(_release_json("v99.0.0", sums_ok=False)).encode()) is None
+    assert update.check(lambda url: json.dumps(dict(_release_json("v99.0.0"), prerelease=True)).encode()) is None
+
+
+def test_update_download_checks_hash(tmp_path):
+    import hashlib
+    import pytest
+    from mtgbot.tracker import update
+    rel = update.release_from_json(_release_json("v99.0.0"))
+    blob = b"installer bytes"
+    good = f"{hashlib.sha256(blob).hexdigest()}  {rel.installer_name}\n{'0' * 64}  MTGBotTracker.exe\n"
+    files = {"https://x/sums": good.encode(), "https://x/setup.exe": blob}
+    path = update.download(rel, str(tmp_path), get=files.__getitem__)
+    assert open(path, "rb").read() == blob
+    files["https://x/setup.exe"] = b"tampered"
+    with pytest.raises(ValueError):
+        update.download(rel, str(tmp_path / "b"), get=files.__getitem__)
+    assert not (tmp_path / "b").exists()

@@ -19,6 +19,7 @@ OutputBaseFilename=MTGBotTracker-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
+CloseApplications=yes
 UninstallDisplayIcon={app}\MTGBotTracker.exe
 VersionInfoVersion={#AppVersion}
 VersionInfoCompany=MTGBot
@@ -40,3 +41,5 @@ Name: "{userstartup}\MTGBot Tracker"; Filename: "{app}\MTGBotTracker.exe"; Param
 
 [Run]
 Filename: "{app}\MTGBotTracker.exe"; Description: "Open MTGBot Tracker now"; Flags: nowait postinstall skipifsilent
+; After an in-app update (silent install), reopen the app.
+Filename: "{app}\MTGBotTracker.exe"; Flags: nowait; Check: WizardSilent

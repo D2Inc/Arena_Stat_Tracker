@@ -19,8 +19,10 @@ shuffle), and how often you face each meta deck.
   ids: just the cards, hands, draws, result, queue, rank, turns and start time, grouped under a
   random id made for your install. Turn it off at any time, or "Turn off and delete" to ask for
   everything you sent to be deleted. Code: [mtgbot/tracker/share.py](mtgbot/tracker/share.py).
-- **One optional web request:** the "Update meta" button downloads public Standard deck lists
-  from MTGGoldfish so the Meta section can name the decks you faced.
+- **Other web requests:** the "Update meta" button downloads public Standard deck lists from
+  MTGGoldfish so the Meta section can name the decks you faced, and once a day the app checks
+  this repository's Releases page for a newer version (a plain request that sends nothing
+  about you).
 - No live play advice.
 
 ## Requirements
@@ -52,6 +54,13 @@ Start **MTGBot Tracker**. It watches Arena's log while it runs (optionally from 
 startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Read past games
 (imports what's still in Arena's logs), Update meta, Data folder, Sharing...
 
+## Updates
+
+When a newer release is out, the app shows "Update available" and an **Update now** button.
+It downloads the new installer from the Releases page, checks it against the release's
+`SHA256SUMS.txt`, installs it and reopens. Your games and settings are kept (they live in the
+data folder, not the app folder). Code: [mtgbot/tracker/update.py](mtgbot/tracker/update.py).
+
 ## From source
 
 ```
@@ -69,8 +78,10 @@ Other commands: `mtgbot-log` (log reader), `mtgbot-shuffle` (shuffle and land-lu
 ## Building the installer
 
 `packaging\build.ps1` builds the app with PyInstaller (bootloader compiled from source, no
-UPX) and the installer with Inno Setup. Pushing a tag like `v0.5.1` builds it on GitHub and
-publishes it as a Release with its SHA-256 checksum.
+UPX) and the installer with Inno Setup. The version number lives in one place,
+`mtgbot/__init__.py` (`__version__`). To release: bump it, merge, then push a matching tag
+(`git tag v0.6.1 && git push origin v0.6.1`). GitHub builds the installer and publishes it as a
+Release with its SHA-256 checksums; the build stops if the tag and `__version__` differ.
 
 MTGBot Tracker is unofficial fan software, not made or endorsed by Wizards of the Coast.
 Magic: The Gathering and MTG Arena are trademarks of Wizards of the Coast LLC.
