@@ -410,11 +410,24 @@ def _wlp(d: Optional[dict]) -> str:
     return f"{d['wins']}-{d['losses']} ({_pct(d.get('winrate'))})"
 
 
+def _check_row(c: dict) -> list:
+    """One Shuffle checks row. Mulligans have no fair-shuffle number (they depend on your
+    keeps), and the card check compares a chi-square with its degrees of freedom."""
+    if c.get("key") == "mulligans":
+        rate = c["observed"] / c["n"] if c.get("n") else None
+        return [E(c["title"]), f"{c['n']} games", f"{_num(c['observed'], 0)} ({_pct(rate)})",
+                "depends on your keeps", "-", "not a shuffle test"]
+    if c.get("key") == "cards":
+        return [E(c["title"]), f"{c['n']} draws", f"chi-square {_num(c['observed'])}",
+                f"df {_num(c['expected'], 0)}", f"{c['p']:.2f}", E(c["verdict"])]
+    return [E(c["title"]), str(c["n"]), _num(c["observed"]), _num(c["expected"]), f"{c['p']:.2f}",
+            E(c["verdict"])]
+
+
 def _all_html(a: dict) -> str:
     r = a.get("recap") or {}
     cards = []
-    checks = [[E(c["title"]), str(c["n"]), _num(c["observed"]), _num(c["expected"]), f"{c['p']:.2f}",
-               E(c["verdict"])] for c in a.get("checks", [])]
+    checks = [_check_row(c) for c in a.get("checks", [])]
     if checks:
         cards.append('<div class="card"><h2>Shuffle checks</h2>' + _table(
             ["Check", "Sample", "Yours", "Fair shuffle", "Chance (p)", "Verdict"], checks)

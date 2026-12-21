@@ -194,6 +194,16 @@ def test_dashboard_all_stats(tmp_path, monkeypatch):
     assert 'id="allstats"' in page and "Your numbers" in page and "Shuffle checks" in page
 
 
+def test_shuffle_check_rows_mulligan_has_no_fair_number():
+    from mtgbot.tracker import dashboard
+    row = dashboard._check_row({"key": "mulligans", "title": "Mulligan rate", "n": 40,
+                                "observed": 10, "expected": 0.0, "p": 1.0, "verdict": "x"})
+    assert row[2] == "10 (25%)" and row[3] == "depends on your keeps" and "0.0" not in row
+    row = dashboard._check_row({"key": "cards", "title": "Which cards", "n": 900, "observed": 50.5,
+                                "expected": 48, "p": 0.4, "verdict": "normal"})
+    assert row[2] == "chi-square 50.5" and row[3] == "df 48"
+
+
 # ---------------- phase 4: tracker app ----------------
 def test_tracker_app_helpers(tmp_path, monkeypatch):
     from mtgbot.tracker import app
