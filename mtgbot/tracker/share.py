@@ -36,13 +36,12 @@ from .. import paths
 SCHEMA = 1
 APP = "mtgbot-tracker"
 
-# Where shared games go. Empty until the study's inbox exists; the switch says "not available
-# yet" until then. "google_form": a Google Form's formResponse address and the entry ids of its
+# Where shared games go. "google_form": a Google Form's formResponse address and the entry ids of its
 # three questions. "json": a POST endpoint that takes the same three fields as JSON.
 INBOX: dict = {
     "type": "google_form",
-    "url": "",
-    "fields": {"kind": "", "sharer": "", "data": ""},
+    "url": "https://docs.google.com/forms/d/e/1FAIpQLSexGzH5izoJ3Fzj5_YEtFvbdkHLP4vL8GhwmTic4VkIxVv5_w/formResponse",
+    "fields": {"kind": "entry.181024807", "sharer": "entry.1634064872", "data": "entry.1899093271"},
 }
 
 MAX_CHARS = 30_000          # per submission (a Google Sheets cell holds 50,000)
