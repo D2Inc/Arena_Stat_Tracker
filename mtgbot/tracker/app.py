@@ -2,7 +2,8 @@
 
 A small window that checks your setup (Arena log found, Detailed Logs on), keeps the free log
 watcher running in the background while it's open, and opens your stats dashboard. No play
-advice, no deck guesser, no Claude: your games stay on this PC unless you turn on sharing for
+advice and no Claude. The opponent deck guess is off unless you turn on its switch (see
+guesswin.py). Your games stay on this PC unless you turn on sharing for
 the shuffle study (off by default; see share.py). The other web request is the Update meta
 button, which downloads the public Standard meta from MTGGoldfish, and a daily check of this
 app's GitHub releases page for updates (see update.py).
@@ -21,7 +22,7 @@ from dataclasses import dataclass
 from typing import Optional
 
 from .. import paths
-from . import share, update
+from . import guesswin, share, update
 
 ARENA_HELP = ("In Arena: Options (gear) > Account > tick \"Detailed Logs (Plugin Support)\", "
               "then restart Arena.")
@@ -69,19 +70,20 @@ def check_setup() -> Setup:
     return Setup(log, found, detailed_logs_status(log) if found else None, games)
 
 
-def watcher_command() -> list[str]:
+def watcher_command(guess: bool = False) -> list[str]:
     """This same program in watcher mode (works from source and from the installed .exe)."""
+    extra = ["--guess"] if guess else []
     if getattr(sys, "frozen", False):
-        return [sys.executable, "--watcher"]
-    return [sys.executable, "-m", "mtgbot.tracker.app", "--watcher"]
+        return [sys.executable, "--watcher", *extra]
+    return [sys.executable, "-m", "mtgbot.tracker.app", "--watcher", *extra]
 
 
-def start_watcher() -> Optional[subprocess.Popen]:
+def start_watcher(guess: bool = False) -> Optional[subprocess.Popen]:
     os.makedirs(paths.data_dir(), exist_ok=True)
     log = open(os.path.join(paths.data_dir(), "watch.log"), "a", encoding="utf-8")
     flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        return subprocess.Popen(watcher_command(), stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
+        return subprocess.Popen(watcher_command(guess), stdout=log, stderr=subprocess.STDOUT, creationflags=flags)
     except OSError:
         return None
 
@@ -184,6 +186,39 @@ def run_window(minimized: bool = False) -> int:
                                              "Meta updated from MTGGoldfish. Dashboard updated.", True))
     btn("Data folder", lambda: open_file(paths.data_dir()))
     btn("Sharing...", lambda: sharing_dialog(root, font, status, refresh))
+    guess_btn = btn("Deck guess: off", lambda: toggle_guess())
+    guess_win: list = [None]
+
+    def show_guess_window() -> None:
+        w = guess_win[0]
+        if w is None or not w.winfo_exists():
+            guess_win[0] = guesswin.open_window(root)
+        else:
+            w.deiconify()
+            w.lift()
+
+    def restart_watcher() -> None:
+        w = watcher[0]
+        if w is not None and w.poll() is None:
+            w.terminate()
+            try:
+                w.wait(timeout=5)
+            except Exception:
+                pass
+        watcher[0] = start_watcher(guesswin.guess_enabled())
+
+    def toggle_guess() -> None:
+        on = not guesswin.guess_enabled()
+        guesswin.set_guess_enabled(on)
+        guess_btn.config(text=f"Deck guess: {'on' if on else 'off'}")
+        restart_watcher()
+        if on:
+            show_guess_window()
+            status.config(text="Deck guess on: the small window shows the opponent's likely deck during games.")
+        else:
+            if guess_win[0] is not None and guess_win[0].winfo_exists():
+                guess_win[0].destroy()
+            status.config(text="Deck guess off.")
 
     def on_close() -> None:
         w = watcher[0]
@@ -236,7 +271,10 @@ def run_window(minimized: bool = False) -> int:
             root.after(0, go)
         threading.Thread(target=run, daemon=True).start()
 
-    watcher[0] = start_watcher()
+    watcher[0] = start_watcher(guesswin.guess_enabled())
+    if guesswin.guess_enabled():
+        guess_btn.config(text="Deck guess: on")
+        show_guess_window()
     try:
         build_dashboard()        # so the watcher keeps it current after each game
     except Exception:
@@ -352,7 +390,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     _ensure_streams()
     if "--watcher" in argv:
         from ..logreader.cli import main as log_main
-        return log_main(["--offline", "watch", "--quiet"]) or 0
+        return log_main(["--offline", *(["--guess"] if "--guess" in argv else []), "watch", "--quiet"]) or 0
     return run_window(minimized="--minimized" in argv)
 
 

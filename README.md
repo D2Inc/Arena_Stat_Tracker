@@ -23,7 +23,9 @@ shuffle), and how often you face each meta deck.
   MTGGoldfish so the Meta section can name the decks you faced, and once a day the app checks
   this repository's Releases page for a newer version (a plain request that sends nothing
   about you).
-- No live play advice.
+- No live play advice. The optional **Deck guess** switch (off by default) opens a small
+  always-on-top window that shows the opponent's likely deck during a game, worked out on your
+  PC from the cards they've shown and the public Standard meta (click Update meta once first).
 
 ## Requirements
 
@@ -52,7 +54,7 @@ added by hand.
 
 Start **MTGBot Tracker**. It watches Arena's log while it runs (optionally from Windows
 startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Read past games
-(imports what's still in Arena's logs), Update meta, Data folder, Sharing...
+(imports what's still in Arena's logs), Update meta, Data folder, Sharing..., Deck guess
 
 ## Updates
 

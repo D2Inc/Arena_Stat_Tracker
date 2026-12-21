@@ -318,3 +318,24 @@ def test_update_download_checks_hash(tmp_path):
     with pytest.raises(ValueError):
         update.download(rel, str(tmp_path / "b"), get=files.__getitem__)
     assert not (tmp_path / "b").exists()
+
+
+# ---------------- live deck guess window ----------------
+
+def test_deck_guess_switch_and_lines(tmp_path, monkeypatch):
+    monkeypatch.setenv("MTGBOT_DATA_DIR", str(tmp_path))
+    from mtgbot.tracker import app, guesswin
+    assert not guesswin.guess_enabled()
+    guesswin.set_guess_enabled(True)
+    assert guesswin.guess_enabled()
+    assert app.watcher_command(True)[-1] == "--guess" and "--guess" not in app.watcher_command(False)
+    assert guesswin.lines_for(None)[0].startswith("Waiting")
+    snap = {"in_game": True, "guesser_on": True, "opponent_cards_seen": [{"name": "A"}, {"name": "B"}],
+            "opponent_guess": {"archetypes": [{"name": "Azorius Control", "probability": 0.62},
+                                              {"name": "Mono-Red", "probability": 0.2},
+                                              {"name": "Tiny", "probability": 0.001}],
+                               "other_probability": 0.18}}
+    head, rows = guesswin.lines_for(snap)
+    assert head == "From 2 cards they've shown"
+    assert rows == [("Azorius Control", "62%"), ("Mono-Red", "20%"), ("Off-meta deck", "18%")]
+    assert "Update meta" in guesswin.lines_for(dict(snap, opponent_guess={"no_meta": True}))[0]
