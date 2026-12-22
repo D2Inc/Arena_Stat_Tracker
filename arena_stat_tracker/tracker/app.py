@@ -422,6 +422,7 @@ def _ensure_streams() -> None:
 
 def main(argv: Optional[list[str]] = None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
+    paths.adopt_installer_data()        # before anything creates the data folder
     _ensure_streams()
     if "--watcher" in argv:
         from ..logreader.cli import main as log_main

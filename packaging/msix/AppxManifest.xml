@@ -6,8 +6,7 @@
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
-  xmlns:desktop6="http://schemas.microsoft.com/appx/manifest/desktop/windows10/6"
-  IgnorableNamespaces="uap rescap desktop desktop6">
+  IgnorableNamespaces="uap rescap desktop">
   <Identity Name="D2Inc.ArenaStatTracker"
             Publisher="CN=7F8F4F27-B9F2-45B9-8A58-C9A7613C9D34"
             Version="0.0.0.0"
@@ -16,9 +15,6 @@
     <DisplayName>Arena Stat Tracker</DisplayName>
     <PublisherDisplayName>D2Inc</PublisherDisplayName>
     <Logo>Assets\StoreLogo.png</Logo>
-    <!-- Keep the stats folder in the real %LOCALAPPDATA% (see paths.data_dir), so the Data folder button,
-         Explorer and a later switch to the regular installer all see the same files. -->
-    <desktop6:FileSystemWriteVirtualization>disabled</desktop6:FileSystemWriteVirtualization>
   </Properties>
   <Dependencies>
     <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.19041.0" MaxVersionTested="10.0.26100.0" />
@@ -44,6 +40,5 @@
   </Applications>
   <Capabilities>
     <rescap:Capability Name="runFullTrust" />
-    <rescap:Capability Name="unvirtualizedResources" />
   </Capabilities>
 </Package>
