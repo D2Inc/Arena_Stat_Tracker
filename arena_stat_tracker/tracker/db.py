@@ -20,6 +20,7 @@ from dataclasses import dataclass
 from typing import Iterable, Optional
 
 from .. import paths
+from ..gametypes import is_standard
 
 SCHEMA_VERSION = 1
 
@@ -189,6 +190,8 @@ def sync_accuracy(conn: sqlite3.Connection, games: Iterable) -> SyncResult:
             if opp == OTHER:
                 opp = "Off-meta deck"
             arch = (a.my_archetype or {}).get("name") or ""
+            if not is_standard(a.event_id) and g.get("answer_source") != "label":
+                opp = arch = ""         # the deck lists are Standard's, so any name would be wrong
             conn.execute("""
                 INSERT INTO games (match_id, game_number, started_ms, event_id, ranked, opponent,
                     result, match_result, on_play, turns, deck_name, my_archetype, opp_deck,

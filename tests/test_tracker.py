@@ -490,3 +490,142 @@ def test_arena_install_dir_setting(monkeypatch, tmp_path):
     from arena_stat_tracker import paths
     monkeypatch.setenv("ARENA_STATS_ARENA_INSTALL_DIR", str(tmp_path))
     assert paths.arena_install_candidates()[0] == str(tmp_path)
+
+
+# ---------------- same opponent deck in a row ----------------
+def _opp_rows(*opps):
+    return [{"match_id": f"m{i}", "started_ms": 1000 * (i + 1), "opp_deck": o,
+             "result": "loss" if i % 2 else "win"} for i, o in enumerate(opps)]
+
+
+def test_opponent_repeats_runs_and_chance():
+    from arena_stat_tracker.tracker.stats import opponent_repeats, render_repeats
+    rows = _opp_rows("Red", "Red", "Red", "Blue", None, "Blue", "Off-meta deck", "Off-meta deck", "Green", "Green")
+    d = opponent_repeats(rows[::-1])                     # order in doesn't matter
+    assert [(r["opponent"], r["length"], r["current"]) for r in d["runs"]] == [("Green", 2, True), ("Red", 3, False)]
+    assert (d["runs"][1]["wins"], d["runs"][1]["losses"]) == (2, 1)
+    assert d["position"] == {"m1": 2, "m2": 3, "m9": 2}
+    assert (d["known"], d["pairs"], d["repeats"], d["longest"]) == (7, 4, 3, 3)
+    assert abs(d["expected"] - 4 * (3 * 2 + 2 * 1 + 2 * 1) / (7 * 6)) < 1e-9
+    assert 0 < d["p"] < 0.2 and d["p"] == opponent_repeats(rows)["p"]
+    text = render_repeats(d)
+    assert "3 of 4 times" in text and "Right now: Green, 2 in a row." in text
+
+
+def test_opponent_repeats_edge_cases():
+    from arena_stat_tracker.tracker.stats import opponent_repeats, render_repeats
+    for rows in ([], _opp_rows("Red"), _opp_rows("Red", None, "Red")):
+        d = opponent_repeats(rows)
+        assert d["runs"] == [] and d["p"] is None and "Not enough" in render_repeats(d)
+    d = opponent_repeats(_opp_rows("Red", "Red", "Red"))     # only one deck: no surprise
+    assert d["p"] == d["longest_p"] == 1.0
+    # Red Red Red Blue: 2 of the 4 places for Blue keep the three Reds together
+    assert abs(opponent_repeats(_opp_rows("Red", "Red", "Red", "Blue"))["longest_p"] - 0.5) < 0.06
+    # a new match against something else ends the current run
+    assert opponent_repeats(_opp_rows("Red", "Red", "Blue"))["current"] is None
+
+
+def test_repeats_on_dashboard_and_cli(tmp_path, monkeypatch, capsys):
+    from arena_stat_tracker.tracker import dashboard
+    monkeypatch.setenv("ARENA_STATS_DATA_DIR", str(tmp_path))
+    conn = db.connect(str(tmp_path / "g.db"))
+    db.sync_accuracy(conn, [AccuracyGame(f"r{i}", 1, _day_ms(11, 10 + i), "Ladder", "", "win", "win", True,
+                                         guess={"answer": "Mono-Red Aggro", "settled": True}) for i in range(2)])
+    page = dashboard.render_html(dashboard.build_data(conn))
+    assert "Same opponent deck in a row" in page
+    assert page.count('<span class="tag">2 in a row</span>') >= 3     # history, All time, Ranked (This week by date)
+    assert history_main(["repeats", "--db", str(tmp_path / "g.db")]) == 0
+    assert "Mono-Red Aggro" in capsys.readouterr().out
+
+
+# ---------------- game types ----------------
+def test_game_type_from_event_id():
+    from arena_stat_tracker.gametypes import classify, is_standard
+    want = {"Ladder": "Standard Bo1", "Play": "Standard Bo1", "Traditional_Ladder": "Standard Bo3",
+            "Traditional_Play": "Standard Bo3", "Constructed_BestOf1": "Standard Bo1",
+            "Timeless_Ladder": "Timeless Bo1", "Traditional_Historic_Ladder": "Historic Bo3",
+            "Alchemy_Play": "Alchemy Bo1", "Explorer_Ladder": "Pioneer Bo1", "Play_Brawl_Historic": "Brawl Bo1",
+            "QuickDraft_ECL_20260223": "Quick Draft Bo1", "TradDraft_ECL_20260223": "Traditional Draft Bo3",
+            "PremierDraft_ECL_20260223": "Premier Draft Bo1", "TradSealed_ECL_20260223": "Sealed Bo3",
+            "Some_New_Event_20260223": "Some New Event Bo1", "": "Unknown Bo1"}
+    assert {e: classify(e).label for e in want} == want
+    assert classify("Some_New_Event", 3).best_of == 3
+    assert is_standard("Traditional_Play") and not is_standard("Timeless_Ladder") and not is_standard("")
+    assert queue_label("Timeless_Ladder") == "Timeless ranked" and queue_label("Traditional_Play") == "Play Bo3"
+    assert queue_label("QuickDraft_ECL_20260223") == "Quick Draft"
+
+
+def test_best_of_comes_from_the_match_rules():
+    import json
+    for rule, best in (("SingleElimination", 1), ("Best2of3", 3)):
+        t = ShuffleTracker(None)
+        lines = [ln.replace('"gameNumber": 1', f'"gameNumber": 1, "matchWinCondition": "MatchWinCondition_{rule}"')
+                 for ln in _build_log()]
+        assert any(rule in ln for ln in lines), json.dumps(lines[:3])
+        for ev in LogParser().parse_lines(lines):
+            t.feed(ev)
+        assert records_from_tracker(t, None)[0].best_of == best
+
+
+def _typed_db():
+    conn = db.connect(":memory:")
+    db.sync_shuffle(conn, [
+        _rec("s1", 1, "win", _day_ms(11), deck_name="Bears", rank="Gold 4"),
+        _rec("s2", 1, "loss", _day_ms(11, 13), deck_name="Bears", rank="Gold 3"),
+        _rec("b1", 1, "win", _day_ms(12), "Traditional_Ladder", deck_name="Bears"),
+        _rec("b1", 2, "win", _day_ms(12), "Traditional_Ladder", deck_name="Bears"),
+        _rec("h1", 1, "loss", _day_ms(12, 14), "Historic_Ladder", deck_name="Cats")])
+    guess = {"answer": "Mono-Red Aggro", "settled": True}
+    db.sync_accuracy(conn, [AccuracyGame(m, 1, ms, ev, "", r, r, True, my_deck_name=d, guess=dict(guess, **g))
+                            for m, ms, ev, r, d, g in (
+                                ("s1", _day_ms(11), "Ladder", "win", "Bears", {}),
+                                ("h1", _day_ms(12, 14), "Historic_Ladder", "loss", "Cats", {}),
+                                ("h2", _day_ms(13), "Historic_Ladder", "win", "Cats", {"answer_source": "label"}))])
+    return conn
+
+
+def test_stats_split_by_game_type(tmp_path, capsys):
+    from arena_stat_tracker.tracker.stats import deck_stats, type_stats
+    conn = _typed_db()
+    types = {t["type"]: t for t in type_stats(match_rows(conn))}
+    assert {k: (t["wins"], t["losses"]) for k, t in types.items()} == {
+        "Standard Bo1": (1, 1), "Standard Bo3": (1, 0), "Historic Bo1": (1, 1)}
+    assert types["Standard Bo3"]["game_wins"] == 2
+    assert [r["match_id"] for r in match_rows(conn, game_type="bo3")] == ["b1"]
+    assert [r["match_id"] for r in match_rows(conn, game_type="Historic", limit=1)] == ["h2"]
+    assert len(match_rows(conn, game_type="standard")) == 3
+    assert [d["matches"] for d in deck_stats(conn, game_type="Standard Bo1")] == [2]
+    # Only Standard decks are named, unless you labelled the match yourself.
+    assert {r["match_id"]: r["opp_deck"] or "" for r in match_rows(conn)} == {
+        "s1": "Mono-Red Aggro", "s2": "", "b1": "", "h1": "", "h2": "Mono-Red Aggro"}
+
+
+def test_brawl_and_standard_brawl_stay_apart():
+    conn = db.connect(":memory:")
+    db.sync_shuffle(conn, [_rec("a", event="Play_Brawl_Historic"), _rec("b", event="Play_Brawl", ms=2_000)])
+    assert [r["match_id"] for r in match_rows(conn, game_type="Brawl Bo1")] == ["a"]
+    assert [r["match_id"] for r in match_rows(conn, game_type="Standard Brawl Bo1")] == ["b"]
+
+
+def test_dashboard_has_a_view_per_game_type():
+    from arena_stat_tracker.tracker.dashboard import build_data, render_html
+    data = build_data(_typed_db())
+    assert set(data["views"]) == {"all", "standard-bo1", "standard-bo3", "historic-bo1"}
+    assert data["views"]["standard-bo3"]["scopes"]["all"]["record"]["matches"] == 1
+    page = render_html(data)
+    assert 'id="types"' in page and "By game type" in page and "not named" in page
+    assert page.count('data-gt="historic-bo1"') == 7       # the button and six sections
+    one = render_html(build_data(_stats_db()))             # one type only: no buttons
+    assert 'id="types"' not in one and "By game type" not in one
+
+
+def test_chance_by_luck():
+    from arena_stat_tracker.tracker import dashboard
+    from arena_stat_tracker.tracker.stats import even_odds_p, luck_pct
+    assert [luck_pct(p) for p in (0.304, 0.0123, 0.004, 0.00996, 0.0002, 1.0, None)] == [
+        "30%", "1%", "0.4%", "0.9%", "under 0.1%", "over 99%", "-"]
+    assert even_odds_p(0, 0) is None and even_odds_p(3, 3) == 1.0
+    assert abs(even_odds_p(9, 1) - 22 / 1024) < 1e-12 and even_odds_p(1, 9) == even_odds_p(9, 1)
+    assert 'class="tag">2% chance' in dashboard._luck_tag({"wins": 9, "losses": 1})
+    assert 'class="muted">75% chance' in dashboard._luck_tag({"wins": 6, "losses": 4})
+    assert dashboard._luck_tag({"wins": 5, "losses": 0}) == "" == dashboard._luck_tag({"wins": 9, "losses": 9})

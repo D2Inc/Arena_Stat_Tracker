@@ -13,6 +13,7 @@ stay hidden unless Arena reveals the cards.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import re
 import time as _time
 from typing import Any, Callable, Optional
 
@@ -24,6 +25,14 @@ CARD_OBJECT_TYPES = {"GameObjectType_Card", "GameObjectType_Adventure", "GameObj
                      "GameObjectType_MDFCBack", "GameObjectType_SplitCard"}
 # Event ids for ranked Constructed queues contain "Ladder" (e.g. "Ladder", "Traditional_Ladder").
 RANKED_MARKERS = ("Ladder", "Ranked")
+
+
+def _best_of(win_condition: str) -> int:
+    """MatchWinCondition_SingleElimination -> 1, MatchWinCondition_Best2of3 -> 3; 0 if unknown."""
+    if win_condition.endswith("SingleElimination"):
+        return 1
+    m = re.search(r"of(\d+)$", win_condition, re.I)
+    return int(m.group(1)) if m else 0
 
 
 def _strip(prefix: str, value: Optional[str]) -> str:
@@ -324,6 +333,7 @@ class Match:
         self.result_reason = ""
         self.completed = False
         self.started_ms: Optional[int] = None
+        self.best_of = 0            # from Arena's match rules; 0 = not seen
 
     @property
     def is_ranked(self) -> bool:
@@ -613,6 +623,9 @@ class Tracker:
 
         info = gs.get("gameInfo")
         if info:
+            m = self._by_id.get(g.match_id)
+            if m and info.get("matchWinCondition"):
+                m.best_of = _best_of(info["matchWinCondition"]) or m.best_of
             g.stage = _strip("GameStage_", info.get("stage")) or g.stage
             for r in info.get("results", []) or []:
                 if r.get("scope") == "MatchScope_Game":
