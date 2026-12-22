@@ -5,7 +5,8 @@ A private stat tracker for your own Magic: The Gathering Arena games, for Window
 It reads the log file Arena writes on your PC (`Player.log`), keeps every game you play in a
 local database, and shows your stats in a dashboard page: record, rank by day, play vs draw,
 each deck and every version of it, matchups, land luck (flood and screw against a fair
-shuffle), and how often you face each meta deck.
+shuffle), and how often you face each meta deck. Standard Bo1, Bo3 and every other format are kept
+separate; opponent decks are named in Standard only.
 
 ## What it does and doesn't do
 

@@ -28,9 +28,11 @@ def _card_names():
 
 def main(argv: Optional[list[str]] = None) -> int:
     ap = argparse.ArgumentParser(prog="arena-history", description=__doc__.splitlines()[0])
-    ap.add_argument("view", nargs="?", default="matches", choices=["matches", "decks", "rank", "matchups"],
+    ap.add_argument("view", nargs="?", default="matches", choices=["matches", "decks", "rank", "matchups", "repeats", "types"],
                     help="matches (default): match list; decks: record per deck and deck version; "
-                         "rank: rank by day; matchups: your decks against each opponent deck")
+                         "rank: rank by day; matchups: your decks against each opponent deck; "
+                         "repeats: the same opponent deck in back-to-back matches; "
+                         "types: record per game type (Standard Bo1, Standard Bo3, Historic Bo1...)")
     ap.add_argument("--update", action="store_true",
                     help="read new games from your Arena logs (and archived logs) first")
     ap.add_argument("--last", type=int, default=25, help="how many matches to show (default 25)")
@@ -38,6 +40,7 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--deck", help="only matches with this deck (Arena name, loosely)")
     ap.add_argument("--since", help="only matches on or after this date (YYYY-MM-DD)")
     ap.add_argument("--ranked", action="store_true", help="only ranked matches")
+    ap.add_argument("--type", metavar="TYPE", help='only one game type, e.g. "standard bo3", bo1, historic, "quick draft"')
     ap.add_argument("--json", action="store_true", help="print the matches as JSON")
     ap.add_argument("--db", help=f"database file (default {db.db_path()})")
     args = ap.parse_args(argv)
@@ -57,13 +60,21 @@ def main(argv: Optional[list[str]] = None) -> int:
     if args.view != "matches":
         from . import stats
         if args.view == "decks":
-            res = stats.deck_stats(conn, ranked_only=args.ranked, name_of=_card_names())
+            res = stats.deck_stats(conn, ranked_only=args.ranked, name_of=_card_names(), game_type=args.type)
             text = stats.render_decks([d for d in res if not args.deck or args.deck.lower() in d["deck"].lower()])
         elif args.view == "rank":
-            res = stats.rank_history(conn)
+            res = stats.rank_history(conn, game_type=args.type)
             text = stats.render_rank(res)
+        elif args.view == "repeats":
+            # Only a game type can be picked (each has its own matchmaking); leaving out anything
+            # else would put matches next to each other that weren't.
+            res = stats.opponent_repeats(match_rows(conn, game_type=args.type))
+            text = stats.render_repeats(res)
+        elif args.view == "types":
+            res = stats.type_stats(match_rows(conn, deck=args.deck, ranked_only=args.ranked, game_type=args.type))
+            text = stats.render_types(res)
         else:
-            res = stats.matchup_stats(conn, deck=args.deck, ranked_only=args.ranked)
+            res = stats.matchup_stats(conn, deck=args.deck, ranked_only=args.ranked, game_type=args.type)
             text = stats.render_matchups(res)
         if args.json:
             json.dump(res, sys.stdout, indent=1, default=str)
@@ -73,7 +84,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         return 0
     since = dt.date.fromisoformat(args.since) if args.since else None
     rows = match_rows(conn, deck=args.deck, since=since, ranked_only=args.ranked,
-                      limit=None if args.all else args.last)
+                      limit=None if args.all else args.last, game_type=args.type)
     if args.json:
         json.dump(rows, sys.stdout, indent=1, default=str)
         print()

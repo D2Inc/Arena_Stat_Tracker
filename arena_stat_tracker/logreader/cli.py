@@ -20,6 +20,7 @@ from typing import Optional
 
 from .. import paths
 from ..cards import CardDB, find_arena_card_db
+from ..gametypes import is_standard
 from .archive import archive_all, archive_log
 from .parser import LogParser, iter_log_events
 from .report import game_snapshot, match_review_text, tracker_snapshot
@@ -208,6 +209,8 @@ def cmd_watch(args) -> int:
         if tally_box[0] is not None:
             snap["draw_tally"] = tally_box[0]
         guess = guesser.guess_match(tracker.current_match) if guesser and snap.get("me") else None
+        if guess and not is_standard(tracker.current_match.event_id or "Play"):
+            guess = None            # only Standard decks can be named
         if guess:
             snap["opponent_guess"] = guess.to_dict()
         publish(snap, force)

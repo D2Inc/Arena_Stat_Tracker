@@ -8,6 +8,8 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import math
+import random
 import re
 import sqlite3
 from collections import Counter, OrderedDict
@@ -17,6 +19,7 @@ from .history import _clip, match_rows
 
 RANKS = ["Bronze", "Silver", "Gold", "Platinum", "Diamond", "Mythic"]
 UNCLEAR = "Unclear (too few cards seen)"
+NOT_NAMED = "Not named (only Standard decks are)"
 
 
 def rank_value(rank: str) -> Optional[float]:
@@ -93,10 +96,25 @@ def _diff(old: Counter, new: Counter) -> str:
     return ", ".join(parts)
 
 
+def type_stats(rows: list[dict]) -> list[dict]:
+    """Record per game type (Standard Bo1, Standard Bo3, Quick Draft Bo1...), most played first."""
+    groups: dict[str, list[dict]] = {}
+    for r in rows:
+        if r["result"] in ("win", "loss"):
+            groups.setdefault(r["type"], []).append(r)
+    out = [{"type": k, "key": v[0]["type_key"], "format": v[0]["format"], "best_of": v[0]["best_of"], **_wl(v),
+            "game_wins": sum(r["game_wins"] or 0 for r in v), "game_losses": sum(r["game_losses"] or 0 for r in v),
+            "on_play": _wl([r for r in v if r["on_play_g1"] == 1]),
+            "on_draw": _wl([r for r in v if r["on_play_g1"] == 0]),
+            "last": _day(max(r["started_ms"] or 0 for r in v))} for k, v in groups.items()]
+    out.sort(key=lambda d: (-d["matches"], d["type"]))
+    return out
+
+
 def deck_stats(conn: sqlite3.Connection, ranked_only: bool = False,
-               name_of: Optional[Callable[[int], str]] = None) -> list[dict]:
+               name_of: Optional[Callable[[int], str]] = None, game_type: Optional[str] = None) -> list[dict]:
     """One entry per deck name: record, play/draw, last played, and its versions in order."""
-    rows = [r for r in match_rows(conn, ranked_only=ranked_only) if r["result"] in ("win", "loss")]
+    rows = [r for r in match_rows(conn, ranked_only=ranked_only, game_type=game_type) if r["result"] in ("win", "loss")]
     rows.sort(key=lambda r: r["started_ms"] or 0)
     g1 = _g1_hashes(conn)
     decks: "OrderedDict[str, list[dict]]" = OrderedDict()
@@ -122,9 +140,9 @@ def deck_stats(conn: sqlite3.Connection, ranked_only: bool = False,
     return out
 
 
-def rank_history(conn: sqlite3.Connection) -> dict:
+def rank_history(conn: sqlite3.Connection, game_type: Optional[str] = None) -> dict:
     """Rank by day (ranked matches): start and end rank, record, and the peak."""
-    rows = [r for r in match_rows(conn, ranked_only=True) if r["rank"]]
+    rows = [r for r in match_rows(conn, ranked_only=True, game_type=game_type) if r["rank"]]
     rows.sort(key=lambda r: r["started_ms"] or 0)
     days: "OrderedDict[dt.date, list[dict]]" = OrderedDict()
     for r in rows:
@@ -144,12 +162,14 @@ def rank_history(conn: sqlite3.Connection) -> dict:
             "current": rows[-1]["rank"] if rows else ""}
 
 
-def matchup_stats(conn: sqlite3.Connection, deck: Optional[str] = None, ranked_only: bool = False) -> list[dict]:
+def matchup_stats(conn: sqlite3.Connection, deck: Optional[str] = None, ranked_only: bool = False,
+                  game_type: Optional[str] = None) -> list[dict]:
     """My deck vs each opponent deck (the guesser's settled call)."""
-    rows = [r for r in match_rows(conn, deck=deck, ranked_only=ranked_only) if r["result"] in ("win", "loss")]
+    rows = [r for r in match_rows(conn, deck=deck, ranked_only=ranked_only, game_type=game_type)
+            if r["result"] in ("win", "loss")]
     groups: dict[tuple[str, str], list[dict]] = {}
     for r in rows:
-        groups.setdefault((_deck_label(r), r["opp_deck"] or UNCLEAR), []).append(r)
+        groups.setdefault((_deck_label(r), r["opp_deck"] or (UNCLEAR if r["format"] == "Standard" else NOT_NAMED)), []).append(r)
     out = [{"deck": k[0], "opponent": k[1], **_wl(v),
             "on_play": _wl([r for r in v if r["on_play_g1"] == 1]),
             "on_draw": _wl([r for r in v if r["on_play_g1"] == 0])} for k, v in groups.items()]
@@ -190,6 +210,13 @@ def render_decks(stats: list[dict], show_versions: bool = True) -> str:
                   for v in d["versions"]]
             out.append(_table(["Ver", "Played", "W-L", "Win%", "Changes from the version before"], vb))
     return "\n".join(out)
+
+
+def render_types(stats: list[dict]) -> str:
+    body = [[d["type"], d["matches"], _rec(d), _pct(d), f"{d['game_wins']}-{d['game_losses']}",
+             f"{_rec(d['on_play'])} {_pct(d['on_play'])}", f"{_rec(d['on_draw'])} {_pct(d['on_draw'])}",
+             _date(d["last"])] for d in stats]
+    return _table(["Game type", "Matches", "W-L", "Win%", "Games", "On play", "On draw", "Last played"], body)
 
 
 def render_rank(h: dict) -> str:
@@ -274,3 +301,115 @@ def style_summary(rows: list[dict], overrides: Optional[dict] = None) -> dict:
     return {"record": _wl(done), "play": _wl([r for r in done if r["on_play_g1"] == 1]),
             "draw": _wl([r for r in done if r["on_play_g1"] == 0]),
             "styles": {s: _wl(v) for s, v in by.items()}, "unknown": _wl(unknown)}
+
+
+# ---------------- how likely is it by luck ----------------
+OFF_P = 0.05        # a result luck gives less often than this looks off
+MIN_LUCK_MATCHES = 10      # fewer matches than this say too little about a win rate
+
+
+def luck_pct(p: Optional[float]) -> str:
+    """0.304 -> '30%', 0.004 -> '0.4%'. Never '0%' or '100%': luck can't be ruled out."""
+    if p is None:
+        return "-"
+    x = 100 * p
+    if x < 0.1:
+        return "under 0.1%"
+    if x < 1:
+        return f"{min(x, 0.9):.1f}%"
+    return "over 99%" if x >= 99.5 else f"{x:.0f}%"
+
+
+def even_odds_p(wins: int, losses: int) -> Optional[float]:
+    """How often 50/50 matches land at least this far from even, either way (exact)."""
+    n = wins + losses
+    if not n:
+        return None
+    k = max(wins, losses)
+    return min(1.0, 2 * sum(math.comb(n, i) for i in range(k, n + 1)) / 2 ** n)
+
+
+# ---------------- same opponent deck in a row ----------------
+REPEAT_TRIALS = 1000
+
+
+def known_deck(name: Optional[str]) -> str:
+    """The opponent deck's name, or "" when it's unclear or off-meta: two off-meta decks in a
+    row are usually two different decks, so they can't count as the same one."""
+    n = (name or "").strip()
+    return "" if n.lower() in ("", "off-meta deck", "unclear", "other") else n
+
+
+def opponent_repeats(rows: list[dict], trials: int = REPEAT_TRIALS) -> dict:
+    """Runs of consecutive matches against the same opponent deck, next to what chance gives.
+
+    Rows can come in any order. A match whose deck is unknown ends a run. ``pairs`` counts
+    back-to-back matches where both decks are known, ``repeats`` the ones where they match.
+    Chance = the same opponents met in a random order: ``expected`` is exact, and ``p`` is how
+    often a random order gives at least as many repeats (``trials`` shuffles, fixed seed).
+    """
+    rs = sorted(rows, key=lambda r: (r["started_ms"] or 0, r["match_id"]))
+    names = [known_deck(r["opp_deck"]) for r in rs]
+    runs, position = [], {}
+    i = 0
+    while i < len(rs):
+        j = i + 1
+        while names[i] and j < len(rs) and names[j] == names[i]:
+            j += 1
+        if j - i > 1:
+            run = rs[i:j]
+            runs.append({"opponent": names[i], "length": j - i, "start_ms": run[0]["started_ms"],
+                         "end_ms": run[-1]["started_ms"], "current": j == len(rs), **_wl(run)})
+            position.update({r["match_id"]: n for n, r in enumerate(run, 1) if n > 1})
+        i = j
+    # Positions among the known decks of each back-to-back known pair.
+    known = [n for n in names if n]
+    slot, pairs = -1, []
+    for k, n in enumerate(names):
+        if n:
+            slot += 1
+            if k and names[k - 1]:
+                pairs.append((slot - 1, slot))
+    repeats = sum(known[a] == known[b] for a, b in pairs)
+    total = len(known)
+    expected = (len(pairs) * sum(c * (c - 1) for c in Counter(known).values()) / (total * (total - 1))
+                if total > 1 else 0.0)
+    longest = max((r["length"] for r in runs), default=0)
+    p = longest_p = None
+    if pairs:
+        rng = random.Random(0)
+        order, hits, long_hits = list(known), 0, 0
+        for _ in range(trials):
+            rng.shuffle(order)
+            same = best = run = 0
+            end = None                  # slot where the last repeat ended
+            for a, b in pairs:
+                if order[a] == order[b]:
+                    run = run + 1 if a == end else 2
+                    same, best, end = same + 1, max(best, run), b
+            hits += same >= repeats
+            long_hits += best >= longest
+        p, longest_p = (hits + 1) / (trials + 1), (long_hits + 1) / (trials + 1)
+    return {"runs": runs[::-1], "position": position, "matches": len(rs), "known": total,
+            "pairs": len(pairs), "repeats": repeats, "expected": expected, "p": p,
+            "longest": longest, "longest_p": longest_p,
+            "current": runs[-1] if runs and runs[-1]["current"] else None}
+
+
+def repeats_line(d: dict) -> str:
+    """One plain sentence: how often it happened, and how often chance would do it."""
+    if not d["pairs"]:
+        return "Not enough matches with a known opponent deck yet."
+    return (f"The next opponent had the same deck {d['repeats']} of {d['pairs']} times. A random order of "
+            f"the same opponents gives about {d['expected']:.1f}, and gives {d['repeats']} or more {luck_pct(d['p'])} of the time.")
+
+
+def render_repeats(d: dict) -> str:
+    out = [repeats_line(d)]
+    if d["current"]:
+        out.append(f"Right now: {d['current']['opponent']}, {d['current']['length']} in a row.")
+    if d["runs"]:
+        out += ["", _table(["Opponent deck", "In a row", "First", "Last", "W-L"],
+                           [[_clip(r["opponent"], 30), r["length"], _date(_day(r["start_ms"])),
+                             _date(_day(r["end_ms"])), _rec(r)] for r in d["runs"]])]
+    return "\n".join(out)

@@ -17,7 +17,7 @@ from collections import Counter
 from dataclasses import asdict, dataclass, field
 from typing import Callable, Iterable, Optional
 
-from .. import paths
+from .. import gametypes, paths
 from ..cards import CardDB
 from ..logreader.parser import iter_log_events
 from ..logreader.state import Game, Match, Tracker, _details
@@ -293,9 +293,7 @@ def replay_library(deck: list[int], kept: list[int], bottomed: list[int],
 
 
 def _best_of(m: Match) -> int:
-    if "Traditional" in m.event_id or "Bo3" in m.event_id or len(m.games) > 1:
-        return 3
-    return 1
+    return m.best_of or gametypes.best_of(m.event_id, 3 if len(m.games) > 1 else 1)
 
 
 def records_from_tracker(t: ShuffleTracker, cards: Optional[CardDB], source: str = "") -> list[GameRecord]:
