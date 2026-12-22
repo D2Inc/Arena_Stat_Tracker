@@ -48,8 +48,15 @@ you turn sharing on.
 
 ## Uninstalling
 
-Uninstall from Windows Settings > Apps. Your data folder is kept in case you reinstall.
-Delete it yourself if you want your local stats gone too.
+Uninstall from Windows Settings > Apps.
+
+- **Microsoft Store version:** Windows deletes the app's data folder, stats included. To keep
+  a copy, press **Data folder** and copy that folder somewhere else first.
+- **Regular installer:** your data folder is kept in case you reinstall. Delete it yourself if
+  you want your local stats gone too.
+
+The first time the Store version starts on a PC that has the regular version, it copies that
+version's data folder, settings included. After that the two keep separate stats.
 
 ## Questions
 

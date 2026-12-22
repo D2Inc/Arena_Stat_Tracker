@@ -439,6 +439,25 @@ def test_store_version_has_no_live_deck_guess(tmp_path, monkeypatch):
     assert "guesser" in dict(dashboard.sections())
 
 
+def test_store_version_keeps_stats_in_its_package_folder(tmp_path, monkeypatch):
+    from arena_stat_tracker import paths
+    for k in ("MTGBOT_DATA_DIR", "ARENA_STATS_DATA_DIR"):  # keep-name
+        monkeypatch.delenv(k, raising=False)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    old = tmp_path / "ArenaStatTracker"
+    (old / "tracker").mkdir(parents=True)
+    (old / "tracker" / "app.json").write_text("{}")
+    (old / "tracker" / "games.db").write_text("x")
+    assert not paths.adopt_installer_data() and paths.data_dir() == str(old)
+    monkeypatch.setattr(paths, "package_family", lambda: "D2Inc.ArenaStatTracker_abc")
+    want = tmp_path / "Packages" / "D2Inc.ArenaStatTracker_abc" / "LocalState" / "ArenaStatTracker"
+    assert paths.data_dir() == str(want)
+    want.parent.mkdir(parents=True)
+    assert paths.adopt_installer_data() and not paths.adopt_installer_data()
+    assert (want / "tracker" / "app.json").exists() and not (want / "tracker" / "games.db").exists()
+    assert (old / "tracker" / "games.db").read_text() == "x"
+
+
 def test_match_table_hides_games_column_for_best_of_one():
     from arena_stat_tracker.tracker.dashboard import _match_table
     row = {"started_ms": 0, "queue": "Ranked", "deck_name": "A", "opp_deck": "B", "on_play_g1": 1, "best_of": 1,

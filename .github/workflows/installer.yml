@@ -51,6 +51,9 @@ jobs:
       - name: Microsoft Store package (MSIX)
         shell: pwsh
         run: packaging\build_msix.ps1
+      - name: Install the Store package and check where it keeps its stats
+        shell: pwsh
+        run: packaging\test_msix.ps1
       - uses: actions/upload-artifact@v4
         with:
           name: ArenaStatTracker-Store
