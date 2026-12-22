@@ -1,12 +1,12 @@
 name: Windows installer
 
-# The same file is used by the private development repo and the public Arena_Stat_Tracker
-# repo (releases only). Releases and build attestations happen only in the public repo.
+# The same file is used by the private development repo and the public Arena_Stat_Tracker repo.
+# The app is published only in the Microsoft Store: upload the ArenaStatTracker-Store artifact in
+# Partner Center. ArenaStatTracker-Setup is a test installer; nothing is released on GitHub.
 on:
   workflow_dispatch:
   push:
     branches: [main]
-    tags: ["v*"]
     paths: ["packaging/**", "arena_stat_tracker/tracker/**", "arena_stat_tracker/__init__.py", ".github/workflows/installer.yml"]
   pull_request:
     paths: ["packaging/**", "arena_stat_tracker/tracker/**", "arena_stat_tracker/__init__.py", ".github/workflows/installer.yml"]
@@ -29,12 +29,6 @@ jobs:
           if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup -y --no-progress
           }
-      - name: Tag matches the app version
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
-        run: |
-          $v = python -c "import arena_stat_tracker;print(arena_stat_tracker.__version__)"
-          if ("v$v" -ne "${{ github.ref_name }}") { throw "Tag ${{ github.ref_name }} doesn't match arena_stat_tracker.__version__ ($v)" }
       - name: Tests
         shell: pwsh
         run: |
@@ -64,29 +58,3 @@ jobs:
           path: |
             packaging/Output/*.exe
             packaging/Output/SHA256SUMS.txt
-
-  release:
-    # A tag like v0.5.1 publishes the installer and its checksum as a GitHub Release.
-    if: startsWith(github.ref, 'refs/tags/v') && !github.event.repository.private
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: ArenaStatTracker-Setup
-          path: out
-      - name: Build attestation (proves the installer was built here from this tag)
-        uses: actions/attest-build-provenance@v2
-        with:
-          subject-path: out/*.exe
-      - name: Create release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" \
-            --title "Arena Stat Tracker $GITHUB_REF_NAME" \
-            --notes "Windows installer for Arena Stat Tracker. Check the download against SHA256SUMS.txt, or confirm it was built by this repo with: gh attestation verify <installer.exe> --repo $GITHUB_REPOSITORY"

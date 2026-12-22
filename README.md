@@ -22,9 +22,9 @@ separate; opponent decks are named in Standard only.
   everything you sent to be deleted. Code: [arena_stat_tracker/tracker/share.py](arena_stat_tracker/tracker/share.py).
   Full details: [privacy note](docs/privacy.md).
 - **Other web requests:** the "Update meta" button downloads public Standard deck lists from
-  MTGGoldfish so the Meta section can name the decks you faced, and once a day the app checks
-  this repository's Releases page for a newer version (a plain request that sends nothing
-  about you).
+  MTGGoldfish so the Meta section can name the decks you faced. Copies installed from this
+  page's older installers also look here once a day for a newer version (a plain request that
+  sends nothing about you).
 - No live play advice. The optional **Deck guess** switch (off by default) opens a small
   always-on-top window that shows the opponent's likely deck during a game, worked out on your
   PC from the cards they've shown and the public Standard meta (click Update meta once first). The
@@ -39,24 +39,15 @@ separate; opponent decks are named in Standard only.
 
 ## Install
 
-Download `ArenaStatTracker-Setup-<version>.exe` and `SHA256SUMS.txt` from the
-[Releases](../../releases) page. To check the download, run this in PowerShell and compare it
-with the line in `SHA256SUMS.txt`:
+Get it from the [Microsoft Store](https://apps.microsoft.com/detail/9PC348ZS0TJR). The Store
+installs it and keeps it up to date.
 
-```
-Get-FileHash .\ArenaStatTracker-Setup-<version>.exe -Algorithm SHA256
-```
+Older versions could be downloaded here as an installer (called MTGBot Tracker up to version
+0.6.4). Those copies no longer get updates: install the Store version instead. On its first start
+it copies the stats the older version saved in its usual folder.
 
-The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your
-PC" (More info > Run anyway). Antivirus tools sometimes flag new, unsigned apps built with
-PyInstaller by mistake. The full source and the build are here: the installer is built by the
-[GitHub Actions workflow](.github/workflows/installer.yml) from this repository, nothing is
-added by hand. To confirm a download was built here, install the GitHub CLI and run
-`gh attestation verify .\ArenaStatTracker-Setup-<version>.exe --repo D2Studios/Arena_Stat_Tracker`.
-
-Up to version 0.6.4 the app was called MTGBot Tracker. Updating keeps your stats and replaces
-the old shortcuts; releases also carry `MTGBotTracker-Setup-<version>.exe`, the same installer
-under the old name, so older versions can update themselves.
+The full source is here, and the Store package is built from it by the
+[GitHub Actions workflow](.github/workflows/installer.yml).
 
 ## Use
 
@@ -67,10 +58,7 @@ startup) and rebuilds the dashboard after each game. Buttons: Open my stats, Rea
 
 ## Updates
 
-When a newer release is out, the app shows "Update available" and an **Update now** button.
-It downloads the new installer from the Releases page, checks it against the release's
-`SHA256SUMS.txt`, installs it and reopens. Your games and settings are kept (they live in the
-data folder, not the app folder). Code: [arena_stat_tracker/tracker/update.py](arena_stat_tracker/tracker/update.py).
+The Microsoft Store updates the app. Your games and settings are kept.
 
 ## From source
 
@@ -86,13 +74,12 @@ Other commands: `arena-log` (log reader), `arena-shuffle` (shuffle and land-luck
 `arena-recap` (daily/weekly recap), `arena-deck` (opponent deck guesser, off unless asked),
 `arena-accuracy` / `arena-decks`. Details in [docs/tracker.md](docs/tracker.md).
 
-## Building the installer
+## Building the app
 
 `packaging\build.ps1` builds the app with PyInstaller (bootloader compiled from source, no
-UPX) and the installer with Inno Setup. The version number lives in one place,
-`arena_stat_tracker/__init__.py` (`__version__`). To release: bump it, merge, then push a matching tag
-(`git tag v0.6.1 && git push origin v0.6.1`). GitHub builds the installer and publishes it as a
-Release with its SHA-256 checksums; the build stops if the tag and `__version__` differ.
+UPX) and a test installer with Inno Setup; `packaging\build_msix.ps1` then makes the Microsoft
+Store package. GitHub runs both on every change. The version number lives in one place,
+`arena_stat_tracker/__init__.py` (`__version__`), and each Store update needs a higher one.
 
 Arena Stat Tracker is unofficial Fan Content permitted under the Fan Content Policy. Not
 approved/endorsed by Wizards. Portions of the materials used are property of Wizards of the
